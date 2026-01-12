@@ -1,0 +1,84 @@
+import { NavLink, useLocation } from "react-router-dom";
+import {
+  LayoutDashboard,
+  Users,
+  FileText,
+  CreditCard,
+  BookOpen,
+  BarChart3,
+  Settings,
+  Bell,
+  Building2,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+
+const navigation = [
+  { name: "Dashboard", href: "/", icon: LayoutDashboard },
+  { name: "Clients", href: "/clients", icon: Users },
+  { name: "Loans", href: "/loans", icon: CreditCard },
+  { name: "Applications", href: "/applications", icon: FileText },
+  { name: "Ledger", href: "/ledger", icon: BookOpen },
+  { name: "Reports", href: "/reports", icon: BarChart3 },
+  { name: "Settings", href: "/settings", icon: Settings },
+];
+
+export function Sidebar() {
+  const location = useLocation();
+
+  return (
+    <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-sidebar border-r border-sidebar-border">
+      {/* Logo */}
+      <div className="flex items-center gap-3 px-6 py-5 border-b border-sidebar-border">
+        <div className="w-10 h-10 rounded-lg bg-sidebar-accent flex items-center justify-center">
+          <Building2 className="w-6 h-6 text-sidebar-primary" />
+        </div>
+        <div>
+          <h1 className="text-base font-semibold text-sidebar-primary tracking-tight">
+            Ulyania
+          </h1>
+          <p className="text-xs text-sidebar-foreground/60">Investments Ltd</p>
+        </div>
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        {navigation.map((item) => {
+          const isActive = location.pathname === item.href;
+          return (
+            <NavLink
+              key={item.name}
+              to={item.href}
+              className={cn(
+                "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors touch-target",
+                isActive
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                  : "text-sidebar-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground"
+              )}
+            >
+              <item.icon className="w-5 h-5 flex-shrink-0" />
+              {item.name}
+            </NavLink>
+          );
+        })}
+      </nav>
+
+      {/* User section */}
+      <div className="p-4 border-t border-sidebar-border">
+        <div className="flex items-center gap-3 px-3 py-2">
+          <div className="w-9 h-9 rounded-full bg-sidebar-accent flex items-center justify-center">
+            <span className="text-sm font-medium text-sidebar-accent-foreground">JM</span>
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-sidebar-primary truncate">
+              James Mwangi
+            </p>
+            <p className="text-xs text-sidebar-foreground/60">Field Officer</p>
+          </div>
+          <button className="p-1.5 rounded-lg hover:bg-sidebar-accent transition-colors">
+            <Bell className="w-4 h-4 text-sidebar-foreground" />
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}
