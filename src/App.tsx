@@ -11,6 +11,7 @@ import Applications from "@/pages/Applications";
 import Ledger from "@/pages/Ledger";
 import Reports from "@/pages/Reports";
 import Settings from "@/pages/Settings";
+import ImportData from "@/pages/ImportData";
 import NotFound from "@/pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -32,6 +33,7 @@ const App = () => (
             <Route path="/ledger" element={<Ledger />} />
             <Route path="/reports" element={<Reports />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/import" element={<ImportData />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>
