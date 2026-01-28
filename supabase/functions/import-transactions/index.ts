@@ -1,0 +1,160 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+}
+
+interface TransactionRow {
+  date: string;
+  description: string;
+  debit: string;
+  credit: string;
+  balance: string;
+}
+
+function parseDate(dateStr: string): Date | null {
+  // Format: "23-Apr-2024 21:42"
+  const match = dateStr.match(/^(\d{2})-(\w{3})-(\d{4})\s+(\d{2}):(\d{2})$/);
+  if (!match) return null;
+  
+  const [, day, monthStr, year, hour, minute] = match;
+  const months: Record<string, number> = {
+    'Jan': 0, 'Feb': 1, 'Mar': 2, 'Apr': 3, 'May': 4, 'Jun': 5,
+    'Jul': 6, 'Aug': 7, 'Sep': 8, 'Oct': 9, 'Nov': 10, 'Dec': 11
+  };
+  
+  const month = months[monthStr];
+  if (month === undefined) return null;
+  
+  return new Date(parseInt(year), month, parseInt(day), parseInt(hour), parseInt(minute));
+}
+
+function parseAmount(amountStr: string): number {
+  if (!amountStr || amountStr.trim() === '') return 0;
+  // Remove commas and parse as float
+  return parseFloat(amountStr.replace(/,/g, '')) || 0;
+}
+
+function parseCSV(csvContent: string): TransactionRow[] {
+  const lines = csvContent.split('\n');
+  const transactions: TransactionRow[] = [];
+  
+  // Skip header rows (first 3 lines: Name header, empty, column headers)
+  for (let i = 3; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    
+    // Parse CSV line (handling quoted fields)
+    const fields: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    
+    for (const char of line) {
+      if (char === '"') {
+        inQuotes = !inQuotes;
+      } else if (char === ',' && !inQuotes) {
+        fields.push(current.trim());
+        current = '';
+      } else {
+        current += char;
+      }
+    }
+    fields.push(current.trim());
+    
+    // Skip total/summary rows
+    if (fields[0] === 'Total' || fields[0] === '') continue;
+    
+    const [date, description, debit, credit, balance] = fields;
+    
+    // Validate date format
+    if (!date.match(/^\d{2}-\w{3}-\d{4}/)) continue;
+    
+    transactions.push({
+      date,
+      description: description || '',
+      debit: debit || '',
+      credit: credit || '',
+      balance: balance || '0'
+    });
+  }
+  
+  return transactions;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+    const { csvContent } = await req.json();
+    
+    if (!csvContent) {
+      return new Response(
+        JSON.stringify({ error: 'CSV content is required' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const transactions = parseCSV(csvContent);
+    
+    if (transactions.length === 0) {
+      return new Response(
+        JSON.stringify({ error: 'No valid transactions found in CSV' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Prepare transaction records for insertion
+    const records = transactions.map(tx => {
+      const parsedDate = parseDate(tx.date);
+      return {
+        transaction_date: parsedDate ? parsedDate.toISOString() : new Date().toISOString(),
+        description: tx.description,
+        debit: parseAmount(tx.debit),
+        credit: parseAmount(tx.credit),
+        running_balance: parseAmount(tx.balance)
+      };
+    });
+
+    // Insert in batches of 500
+    const batchSize = 500;
+    let totalInserted = 0;
+    const errors: string[] = [];
+
+    for (let i = 0; i < records.length; i += batchSize) {
+      const batch = records.slice(i, i + batchSize);
+      const { error } = await supabase.from('transactions').insert(batch);
+      
+      if (error) {
+        errors.push(`Batch ${Math.floor(i / batchSize) + 1}: ${error.message}`);
+      } else {
+        totalInserted += batch.length;
+      }
+    }
+
+    return new Response(
+      JSON.stringify({ 
+        success: true, 
+        totalParsed: transactions.length,
+        totalInserted,
+        errors: errors.length > 0 ? errors : undefined
+      }),
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
+
+  } catch (error: unknown) {
+    console.error('Import error:', error);
+    const message = error instanceof Error ? error.message : 'Unknown error occurred';
+    return new Response(
+      JSON.stringify({ error: message }),
+      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
+  }
+});
