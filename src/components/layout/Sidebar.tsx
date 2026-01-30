@@ -10,6 +10,7 @@ import {
   Bell,
   Building2,
   Upload,
+  Receipt,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +19,7 @@ const navigation = [
   { name: "Clients", href: "/clients", icon: Users },
   { name: "Loans", href: "/loans", icon: CreditCard },
   { name: "Applications", href: "/applications", icon: FileText },
+  { name: "Expenses", href: "/expenses", icon: Receipt },
   { name: "Ledger", href: "/ledger", icon: BookOpen },
   { name: "Reports", href: "/reports", icon: BarChart3 },
   { name: "Import Data", href: "/import", icon: Upload },

@@ -8,6 +8,7 @@ import Dashboard from "@/pages/Dashboard";
 import Clients from "@/pages/Clients";
 import Loans from "@/pages/Loans";
 import Applications from "@/pages/Applications";
+import Expenses from "@/pages/Expenses";
 import Ledger from "@/pages/Ledger";
 import Reports from "@/pages/Reports";
 import Settings from "@/pages/Settings";
@@ -30,6 +31,7 @@ const App = () => (
             <Route path="/loans" element={<Loans />} />
             <Route path="/loans/:id" element={<Loans />} />
             <Route path="/applications" element={<Applications />} />
+            <Route path="/expenses" element={<Expenses />} />
             <Route path="/ledger" element={<Ledger />} />
             <Route path="/reports" element={<Reports />} />
             <Route path="/settings" element={<Settings />} />

@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { Search, Filter, Plus, Users } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Search, Filter, Plus, Users, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ClientCard } from "@/components/clients/ClientCard";
+import { AddClientDialog } from "@/components/clients/AddClientDialog";
 import {
   Select,
   SelectContent,
@@ -10,73 +12,32 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { supabase } from "@/integrations/supabase/client";
 
-// Mock data
-const mockClients = [
-  {
-    id: "C-2024-0001",
-    name: "Mary Wanjiku Kamau",
-    phone: "+254 712 345 678",
-    location: "Nairobi, Westlands",
-    status: "active" as const,
-    activeLoans: 1,
-    totalLoans: 3,
-  },
-  {
-    id: "C-2024-0002",
-    name: "John Ochieng Otieno",
-    phone: "+254 723 456 789",
-    location: "Kisumu, Milimani",
-    status: "loyal" as const,
-    activeLoans: 1,
-    totalLoans: 5,
-  },
-  {
-    id: "C-2024-0003",
-    name: "Grace Muthoni Njeri",
-    phone: "+254 734 567 890",
-    location: "Nakuru, Town",
-    status: "new" as const,
-    activeLoans: 0,
-    totalLoans: 0,
-  },
-  {
-    id: "C-2024-0004",
-    name: "Peter Kipchoge Ruto",
-    phone: "+254 745 678 901",
-    location: "Eldoret, Centre",
-    status: "delinquent" as const,
-    activeLoans: 1,
-    totalLoans: 2,
-  },
-  {
-    id: "C-2024-0005",
-    name: "Sarah Akinyi Ouma",
-    phone: "+254 756 789 012",
-    location: "Mombasa, Nyali",
-    status: "trusted" as const,
-    activeLoans: 1,
-    totalLoans: 4,
-  },
-  {
-    id: "C-2024-0006",
-    name: "David Mwangi Kariuki",
-    phone: "+254 767 890 123",
-    location: "Thika, Town",
-    status: "blocked" as const,
-    activeLoans: 0,
-    totalLoans: 2,
-  },
-];
+type ClientStatus = "new" | "active" | "trusted" | "loyal" | "delinquent" | "blocked";
 
 export default function Clients() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
 
-  const filteredClients = mockClients.filter((client) => {
+  const { data: clients, isLoading, refetch } = useQuery({
+    queryKey: ["clients"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("clients")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const filteredClients = clients?.filter((client) => {
     const matchesSearch =
       client.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      client.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      client.client_code.toLowerCase().includes(searchQuery.toLowerCase()) ||
       client.phone.includes(searchQuery);
     const matchesStatus =
       statusFilter === "all" || client.status === statusFilter;
@@ -90,10 +51,10 @@ export default function Clients() {
         <div className="page-header">
           <h1 className="page-title">Clients</h1>
           <p className="page-subtitle">
-            Manage your client portfolio • {mockClients.length} total clients
+            Manage your client portfolio • {clients?.length || 0} total clients
           </p>
         </div>
-        <Button className="touch-target">
+        <Button className="touch-target" onClick={() => setAddDialogOpen(true)}>
           <Plus className="w-4 h-4 mr-2" />
           Register Client
         </Button>
@@ -128,10 +89,25 @@ export default function Clients() {
       </div>
 
       {/* Client grid */}
-      {filteredClients.length > 0 ? (
+      {isLoading ? (
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+        </div>
+      ) : filteredClients && filteredClients.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredClients.map((client) => (
-            <ClientCard key={client.id} client={client} />
+            <ClientCard
+              key={client.id}
+              client={{
+                id: client.client_code,
+                name: client.name,
+                phone: client.phone,
+                location: client.location || "Not specified",
+                status: client.status as ClientStatus,
+                activeLoans: 0,
+                totalLoans: 0,
+              }}
+            />
           ))}
         </div>
       ) : (
@@ -142,11 +118,25 @@ export default function Clients() {
           <h3 className="text-lg font-medium text-foreground mb-1">
             No clients found
           </h3>
-          <p className="text-sm text-muted-foreground">
-            Try adjusting your search or filter criteria
+          <p className="text-sm text-muted-foreground mb-4">
+            {searchQuery || statusFilter !== "all"
+              ? "Try adjusting your search or filter criteria"
+              : "Start by registering your first client"}
           </p>
+          {!searchQuery && statusFilter === "all" && (
+            <Button onClick={() => setAddDialogOpen(true)}>
+              <Plus className="w-4 h-4 mr-2" />
+              Register Client
+            </Button>
+          )}
         </div>
       )}
+
+      <AddClientDialog
+        open={addDialogOpen}
+        onOpenChange={setAddDialogOpen}
+        onSuccess={refetch}
+      />
     </div>
   );
 }
