@@ -6,7 +6,9 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import Dashboard from "@/pages/Dashboard";
 import Clients from "@/pages/Clients";
+import ClientDetail from "@/pages/ClientDetail";
 import Loans from "@/pages/Loans";
+import LoanDetail from "@/pages/LoanDetail";
 import Applications from "@/pages/Applications";
 import Expenses from "@/pages/Expenses";
 import Ledger from "@/pages/Ledger";
@@ -27,9 +29,9 @@ const App = () => (
           <Route element={<AppLayout />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/clients" element={<Clients />} />
-            <Route path="/clients/:id" element={<Clients />} />
+            <Route path="/clients/:id" element={<ClientDetail />} />
             <Route path="/loans" element={<Loans />} />
-            <Route path="/loans/:id" element={<Loans />} />
+            <Route path="/loans/:id" element={<LoanDetail />} />
             <Route path="/applications" element={<Applications />} />
             <Route path="/expenses" element={<Expenses />} />
             <Route path="/ledger" element={<Ledger />} />
