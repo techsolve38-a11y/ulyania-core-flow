@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Plus, FileText, Upload, Camera, AlertCircle } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Plus, FileText, Upload, Camera, AlertCircle, Loader2 } from "lucide-react";
 import { AddClientDialog } from "@/components/clients/AddClientDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,10 +15,38 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { supabase } from "@/integrations/supabase/client";
 
 export default function Applications() {
   const [step, setStep] = useState(1);
   const [addClientOpen, setAddClientOpen] = useState(false);
+  const [selectedClient, setSelectedClient] = useState("");
+
+  const { data: clients, isLoading: clientsLoading, refetch: refetchClients } = useQuery({
+    queryKey: ["clients-for-application"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("clients")
+        .select("*")
+        .order("name", { ascending: true });
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const handleClientRegistered = async () => {
+    const { data } = await refetchClients();
+    // Auto-select the latest client (most recently created)
+    if (data && data.length > 0) {
+      const latest = [...data].sort((a, b) => 
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      )[0];
+      setSelectedClient(latest.client_code);
+    }
+  };
+
+  const selectedClientData = clients?.find(c => c.client_code === selectedClient);
+
   return (
     <div className="space-y-6 max-w-3xl">
       {/* Page header */}
@@ -80,15 +109,21 @@ export default function Applications() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="client">Select Client</Label>
-              <Select>
+              <Select value={selectedClient} onValueChange={setSelectedClient}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Search or select client..." />
+                  <SelectValue placeholder={clientsLoading ? "Loading clients..." : "Search or select client..."} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="C-2024-0001">Mary Wanjiku Kamau (C-2024-0001)</SelectItem>
-                  <SelectItem value="C-2024-0002">John Ochieng Otieno (C-2024-0002)</SelectItem>
-                  <SelectItem value="C-2024-0003">Grace Muthoni Njeri (C-2024-0003)</SelectItem>
-                  <SelectItem value="C-2024-0005">Sarah Akinyi Ouma (C-2024-0005)</SelectItem>
+                  {clients?.map((client) => (
+                    <SelectItem key={client.id} value={client.client_code}>
+                      {client.name} ({client.client_code})
+                    </SelectItem>
+                  ))}
+                  {(!clients || clients.length === 0) && !clientsLoading && (
+                    <div className="px-2 py-4 text-sm text-center text-muted-foreground">
+                      No clients registered yet
+                    </div>
+                  )}
                 </SelectContent>
               </Select>
             </div>
@@ -106,10 +141,10 @@ export default function Applications() {
               <Plus className="w-4 h-4 mr-2" />
               Register New Client
             </Button>
-            <AddClientDialog open={addClientOpen} onOpenChange={setAddClientOpen} />
+            <AddClientDialog open={addClientOpen} onOpenChange={setAddClientOpen} onSuccess={handleClientRegistered} />
 
             <div className="flex justify-end pt-4">
-              <Button onClick={() => setStep(2)}>
+              <Button onClick={() => setStep(2)} disabled={!selectedClient}>
                 Continue
               </Button>
             </div>
@@ -288,7 +323,9 @@ export default function Applications() {
             <div className="space-y-4">
               <div className="p-4 rounded-lg bg-secondary/50">
                 <h4 className="text-sm font-medium text-foreground mb-2">Client</h4>
-                <p className="text-sm text-muted-foreground">Mary Wanjiku Kamau (C-2024-0001)</p>
+                <p className="text-sm text-muted-foreground">
+                  {selectedClientData ? `${selectedClientData.name} (${selectedClientData.client_code})` : "No client selected"}
+                </p>
               </div>
 
               <div className="p-4 rounded-lg bg-secondary/50">
