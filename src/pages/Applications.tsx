@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Plus, FileText, Upload, Camera, AlertCircle } from "lucide-react";
+import { AddClientDialog } from "@/components/clients/AddClientDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export default function Applications() {
   const [step, setStep] = useState(1);
-
+  const [addClientOpen, setAddClientOpen] = useState(false);
   return (
     <div className="space-y-6 max-w-3xl">
       {/* Page header */}
@@ -101,10 +102,11 @@ export default function Applications() {
               </div>
             </div>
 
-            <Button variant="outline" className="w-full">
+            <Button variant="outline" className="w-full" onClick={() => setAddClientOpen(true)}>
               <Plus className="w-4 h-4 mr-2" />
               Register New Client
             </Button>
+            <AddClientDialog open={addClientOpen} onOpenChange={setAddClientOpen} />
 
             <div className="flex justify-end pt-4">
               <Button onClick={() => setStep(2)}>
