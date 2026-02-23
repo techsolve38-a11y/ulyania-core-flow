@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, FileText, Upload, Camera, AlertCircle, Loader2 } from "lucide-react";
+import { Plus, AlertCircle } from "lucide-react";
+import { DocumentUploadCard } from "@/components/applications/DocumentUploadCard";
 import { AddClientDialog } from "@/components/clients/AddClientDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +22,7 @@ export default function Applications() {
   const [step, setStep] = useState(1);
   const [addClientOpen, setAddClientOpen] = useState(false);
   const [selectedClient, setSelectedClient] = useState("");
-
+  const [uploads, setUploads] = useState<Record<string, string>>({});
   const { data: clients, isLoading: clientsLoading, refetch: refetchClients } = useQuery({
     queryKey: ["clients-for-application"],
     queryFn: async () => {
@@ -245,57 +246,42 @@ export default function Applications() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* ID Document */}
-              <div className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:border-primary/50 transition-colors cursor-pointer">
-                <Camera className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
-                <p className="text-sm font-medium text-foreground">National ID</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Front and back photos
-                </p>
-                <Button variant="outline" size="sm" className="mt-3">
-                  <Upload className="w-3 h-3 mr-1" />
-                  Upload
-                </Button>
-              </div>
-
-              {/* Business Photo */}
-              <div className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:border-primary/50 transition-colors cursor-pointer">
-                <Camera className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
-                <p className="text-sm font-medium text-foreground">Business Photo</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Shop or workspace
-                </p>
-                <Button variant="outline" size="sm" className="mt-3">
-                  <Upload className="w-3 h-3 mr-1" />
-                  Upload
-                </Button>
-              </div>
-
-              {/* Application Form */}
-              <div className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:border-primary/50 transition-colors cursor-pointer">
-                <FileText className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
-                <p className="text-sm font-medium text-foreground">Application Form</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Signed physical form (PDF/Image)
-                </p>
-                <Button variant="outline" size="sm" className="mt-3">
-                  <Upload className="w-3 h-3 mr-1" />
-                  Upload
-                </Button>
-              </div>
-
-              {/* Guarantor ID */}
-              <div className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:border-primary/50 transition-colors cursor-pointer">
-                <Camera className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
-                <p className="text-sm font-medium text-foreground">Guarantor ID</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Required for new clients
-                </p>
-                <Button variant="outline" size="sm" className="mt-3">
-                  <Upload className="w-3 h-3 mr-1" />
-                  Upload
-                </Button>
-              </div>
+              <DocumentUploadCard
+                label="National ID"
+                description="Front and back photos"
+                icon="camera"
+                folder="national-id"
+                uploadedPath={uploads["national-id"]}
+                onUploaded={(path) => setUploads((u) => ({ ...u, "national-id": path }))}
+                onRemoved={() => setUploads((u) => { const n = { ...u }; delete n["national-id"]; return n; })}
+              />
+              <DocumentUploadCard
+                label="Business Photo"
+                description="Shop or workspace"
+                icon="camera"
+                folder="business-photo"
+                uploadedPath={uploads["business-photo"]}
+                onUploaded={(path) => setUploads((u) => ({ ...u, "business-photo": path }))}
+                onRemoved={() => setUploads((u) => { const n = { ...u }; delete n["business-photo"]; return n; })}
+              />
+              <DocumentUploadCard
+                label="Application Form"
+                description="Signed physical form (PDF/Image)"
+                icon="file"
+                folder="application-form"
+                uploadedPath={uploads["application-form"]}
+                onUploaded={(path) => setUploads((u) => ({ ...u, "application-form": path }))}
+                onRemoved={() => setUploads((u) => { const n = { ...u }; delete n["application-form"]; return n; })}
+              />
+              <DocumentUploadCard
+                label="Guarantor ID"
+                description="Required for new clients"
+                icon="camera"
+                folder="guarantor-id"
+                uploadedPath={uploads["guarantor-id"]}
+                onUploaded={(path) => setUploads((u) => ({ ...u, "guarantor-id": path }))}
+                onRemoved={() => setUploads((u) => { const n = { ...u }; delete n["guarantor-id"]; return n; })}
+              />
             </div>
 
             <div className="flex justify-between pt-4">
