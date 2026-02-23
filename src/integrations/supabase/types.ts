@@ -193,6 +193,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_access_clients: { Args: { _user_id: string }; Returns: boolean }
       can_modify_transactions: { Args: { _user_id: string }; Returns: boolean }
       can_view_transactions: { Args: { _user_id: string }; Returns: boolean }
       has_role: {
