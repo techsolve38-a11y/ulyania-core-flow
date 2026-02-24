@@ -22,6 +22,9 @@ export default function Applications() {
   const [step, setStep] = useState(1);
   const [addClientOpen, setAddClientOpen] = useState(false);
   const [selectedClient, setSelectedClient] = useState("");
+  const [loanType, setLoanType] = useState("");
+  const [principal, setPrincipal] = useState("");
+  const [purpose, setPurpose] = useState("");
   const [uploads, setUploads] = useState<Record<string, string>>({});
   const { data: clients, isLoading: clientsLoading, refetch: refetchClients } = useQuery({
     queryKey: ["clients-for-application"],
@@ -47,6 +50,19 @@ export default function Applications() {
   };
 
   const selectedClientData = clients?.find(c => c.client_code === selectedClient);
+
+  const loanTypes: Record<string, { label: string; interest: number; weeks: number }> = {
+    "msme-2w": { label: "MSME - 2 Weeks", interest: 0.20, weeks: 2 },
+    "msme-4w": { label: "MSME - 4 Weeks", interest: 0.27, weeks: 4 },
+    "msme-6w": { label: "MSME - 6 Weeks", interest: 0.35, weeks: 6 },
+    "salary": { label: "Salary Loan", interest: 0.25, weeks: 4 },
+  };
+
+  const principalNum = parseFloat(principal) || 0;
+  const selectedLoan = loanTypes[loanType];
+  const interestAmount = selectedLoan ? principalNum * selectedLoan.interest : 0;
+  const processingFee = principalNum * 0.02;
+  const totalDue = principalNum + interestAmount + processingFee;
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -165,7 +181,7 @@ export default function Applications() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="loanType">Loan Type</Label>
-              <Select>
+              <Select value={loanType} onValueChange={setLoanType}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select loan type" />
                 </SelectTrigger>
@@ -186,6 +202,8 @@ export default function Applications() {
                 placeholder="e.g., 25000"
                 min="5000"
                 max="500000"
+                value={principal}
+                onChange={(e) => setPrincipal(e.target.value)}
               />
               <p className="text-xs text-muted-foreground">
                 Minimum: KES 5,000 • Maximum: KES 500,000
@@ -198,36 +216,40 @@ export default function Applications() {
                 id="purpose"
                 placeholder="Describe how the loan will be used..."
                 className="min-h-[80px]"
+                value={purpose}
+                onChange={(e) => setPurpose(e.target.value)}
               />
             </div>
 
-            <div className="p-4 rounded-lg bg-secondary/50 space-y-2">
-              <p className="text-sm font-medium text-foreground">Calculated Terms</p>
-              <div className="grid grid-cols-2 gap-2 text-sm">
-                <div>
-                  <span className="text-muted-foreground">Principal:</span>
-                  <span className="ml-2 font-medium">KES 25,000</span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Interest:</span>
-                  <span className="ml-2 font-medium">KES 5,000 (20%)</span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Processing Fee:</span>
-                  <span className="ml-2 font-medium">KES 500</span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Total Due:</span>
-                  <span className="ml-2 font-medium text-primary">KES 30,500</span>
+            {principalNum > 0 && selectedLoan && (
+              <div className="p-4 rounded-lg bg-secondary/50 space-y-2">
+                <p className="text-sm font-medium text-foreground">Calculated Terms</p>
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  <div>
+                    <span className="text-muted-foreground">Principal:</span>
+                    <span className="ml-2 font-medium">KES {principalNum.toLocaleString()}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Interest:</span>
+                    <span className="ml-2 font-medium">KES {interestAmount.toLocaleString()} ({(selectedLoan.interest * 100)}%)</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Processing Fee:</span>
+                    <span className="ml-2 font-medium">KES {processingFee.toLocaleString()}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Total Due:</span>
+                    <span className="ml-2 font-medium text-primary">KES {totalDue.toLocaleString()}</span>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             <div className="flex justify-between pt-4">
               <Button variant="outline" onClick={() => setStep(1)}>
                 Back
               </Button>
-              <Button onClick={() => setStep(3)}>
+              <Button onClick={() => setStep(3)} disabled={!loanType || !principal}>
                 Continue
               </Button>
             </div>
@@ -319,19 +341,19 @@ export default function Applications() {
                 <div className="grid grid-cols-2 gap-2 text-sm">
                   <div>
                     <span className="text-muted-foreground">Type:</span>
-                    <span className="ml-2">MSME - 2 Weeks</span>
+                    <span className="ml-2">{selectedLoan?.label || "—"}</span>
                   </div>
                   <div>
                     <span className="text-muted-foreground">Principal:</span>
-                    <span className="ml-2">KES 25,000</span>
+                    <span className="ml-2">KES {principalNum.toLocaleString()}</span>
                   </div>
                   <div>
                     <span className="text-muted-foreground">Interest:</span>
-                    <span className="ml-2">KES 5,000 (20%)</span>
+                    <span className="ml-2">KES {interestAmount.toLocaleString()} ({selectedLoan ? (selectedLoan.interest * 100) : 0}%)</span>
                   </div>
                   <div>
                     <span className="text-muted-foreground">Total:</span>
-                    <span className="ml-2 font-medium">KES 30,500</span>
+                    <span className="ml-2 font-medium">KES {totalDue.toLocaleString()}</span>
                   </div>
                 </div>
               </div>
@@ -339,10 +361,10 @@ export default function Applications() {
               <div className="p-4 rounded-lg bg-secondary/50">
                 <h4 className="text-sm font-medium text-foreground mb-2">Documents</h4>
                 <ul className="text-sm text-muted-foreground space-y-1">
-                  <li>✓ National ID uploaded</li>
-                  <li>✓ Business photo uploaded</li>
-                  <li>✓ Application form uploaded</li>
-                  <li>✓ Guarantor ID uploaded</li>
+                  <li>{uploads["national-id"] ? "✓" : "✗"} National ID {uploads["national-id"] ? "uploaded" : "missing"}</li>
+                  <li>{uploads["business-photo"] ? "✓" : "✗"} Business photo {uploads["business-photo"] ? "uploaded" : "missing"}</li>
+                  <li>{uploads["application-form"] ? "✓" : "✗"} Application form {uploads["application-form"] ? "uploaded" : "missing"}</li>
+                  <li>{uploads["guarantor-id"] ? "✓" : "✗"} Guarantor ID {uploads["guarantor-id"] ? "uploaded" : "missing"}</li>
                 </ul>
               </div>
             </div>
