@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, AlertCircle } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { DocumentUploadCard } from "@/components/applications/DocumentUploadCard";
 import { AddClientDialog } from "@/components/clients/AddClientDialog";
 import { Button } from "@/components/ui/button";
@@ -19,6 +21,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { supabase } from "@/integrations/supabase/client";
 
 export default function Applications() {
+  const navigate = useNavigate();
   const [step, setStep] = useState(1);
   const [addClientOpen, setAddClientOpen] = useState(false);
   const [selectedClient, setSelectedClient] = useState("");
@@ -26,6 +29,7 @@ export default function Applications() {
   const [principal, setPrincipal] = useState("");
   const [purpose, setPurpose] = useState("");
   const [uploads, setUploads] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
   const { data: clients, isLoading: clientsLoading, refetch: refetchClients } = useQuery({
     queryKey: ["clients-for-application"],
     queryFn: async () => {
@@ -63,6 +67,34 @@ export default function Applications() {
   const interestAmount = selectedLoan ? principalNum * selectedLoan.interest : 0;
   const processingFee = principalNum * 0.02;
   const totalDue = principalNum + interestAmount + processingFee;
+
+  const handleSubmit = async () => {
+    if (!selectedClientData || !selectedLoan) return;
+    setSubmitting(true);
+    try {
+      const { error } = await supabase.from("loan_applications").insert({
+        client_id: selectedClientData.id,
+        client_code: selectedClientData.client_code,
+        loan_type: loanType,
+        principal: principalNum,
+        interest_rate: selectedLoan.interest,
+        interest_amount: interestAmount,
+        processing_fee: processingFee,
+        total_due: totalDue,
+        duration_weeks: selectedLoan.weeks,
+        purpose: purpose || null,
+        documents: uploads,
+        status: "applied",
+      });
+      if (error) throw error;
+      toast.success("Application submitted successfully!");
+      navigate("/loans");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to submit application");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -380,8 +412,8 @@ export default function Applications() {
               <Button variant="outline" onClick={() => setStep(3)}>
                 Back
               </Button>
-              <Button className="bg-success hover:bg-success/90">
-                Submit Application
+              <Button className="bg-success hover:bg-success/90" onClick={handleSubmit} disabled={submitting}>
+                {submitting ? "Submitting..." : "Submit Application"}
               </Button>
             </div>
           </CardContent>

@@ -101,6 +101,71 @@ export type Database = {
         }
         Relationships: []
       }
+      loan_applications: {
+        Row: {
+          client_code: string
+          client_id: string
+          created_at: string
+          created_by: string | null
+          documents: Json | null
+          duration_weeks: number
+          id: string
+          interest_amount: number
+          interest_rate: number
+          loan_type: string
+          principal: number
+          processing_fee: number
+          purpose: string | null
+          status: string
+          total_due: number
+          updated_at: string
+        }
+        Insert: {
+          client_code: string
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          documents?: Json | null
+          duration_weeks: number
+          id?: string
+          interest_amount: number
+          interest_rate: number
+          loan_type: string
+          principal: number
+          processing_fee: number
+          purpose?: string | null
+          status?: string
+          total_due: number
+          updated_at?: string
+        }
+        Update: {
+          client_code?: string
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          documents?: Json | null
+          duration_weeks?: number
+          id?: string
+          interest_amount?: number
+          interest_rate?: number
+          loan_type?: string
+          principal?: number
+          processing_fee?: number
+          purpose?: string | null
+          status?: string
+          total_due?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loan_applications_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
