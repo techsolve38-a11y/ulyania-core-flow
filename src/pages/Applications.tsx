@@ -87,8 +87,8 @@ export default function Applications() {
         status: "applied",
       });
       if (error) throw error;
-      toast.success("Application submitted successfully!");
-      navigate("/loans");
+      toast.success("Application submitted successfully! Go to Review Applications to approve it.");
+      navigate("/applications/list");
     } catch (err: any) {
       toast.error(err.message || "Failed to submit application");
     } finally {
