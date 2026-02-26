@@ -11,6 +11,7 @@ import ClientDetail from "@/pages/ClientDetail";
 import Loans from "@/pages/Loans";
 import LoanDetail from "@/pages/LoanDetail";
 import Applications from "@/pages/Applications";
+import ApplicationsList from "@/pages/ApplicationsList";
 import Expenses from "@/pages/Expenses";
 import Ledger from "@/pages/Ledger";
 import Reports from "@/pages/Reports";
@@ -36,6 +37,7 @@ const App = () => (
             <Route path="/loans" element={<Loans />} />
             <Route path="/loans/:id" element={<LoanDetail />} />
             <Route path="/applications" element={<Applications />} />
+            <Route path="/applications/list" element={<ApplicationsList />} />
             <Route path="/expenses" element={<Expenses />} />
             <Route path="/ledger" element={<Ledger />} />
             <Route path="/reports" element={<Reports />} />
