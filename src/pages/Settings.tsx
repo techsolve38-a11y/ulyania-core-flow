@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Bell, Shield, CreditCard, MessageSquare, Users, Building2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -37,13 +38,8 @@ interface User {
   name: string;
   role: string;
   initials: string;
-  status: "active" | "inactive";
+  phone?: string;
 }
-
-const initialUsers: User[] = [
-  { id: "1", name: "James Mwangi", role: "field_officer", initials: "JM", status: "active" },
-  { id: "2", name: "Alice Otieno", role: "back_office", initials: "AO", status: "active" }
-];
 
 const initialProducts = [
   { id: "1", name: "MSME - 2 Weeks", interestRate: 20, repaymentType: "weekly", enabled: true },
@@ -64,7 +60,23 @@ export default function Settings() {
   const [organization, setOrganization] = useState(initialOrganization);
   const [fees, setFees] = useState(initialFees);
   const [smsTemplates, setSmsTemplates] = useState(initialSmsTemplates);
-  const [users, setUsers] = useState(initialUsers);
+  const [users, setUsers] = useState<User[]>([]);
+
+  const fetchUsers = useCallback(async () => {
+    try {
+      const { data, error } = await supabase.functions.invoke("manage-users", {
+        body: { action: "list" },
+      });
+      if (error) throw error;
+      if (data?.users) setUsers(data.users);
+    } catch (err) {
+      console.error("Failed to fetch users:", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
   const [products, setProducts] = useState(initialProducts);
   const [smsSettings, setSmsSettings] = useState([
     { label: "Loan approval", enabled: true },
@@ -271,8 +283,8 @@ export default function Settings() {
                     </p>
                   </div>
                 </div>
-                <span className={`text-xs px-2 py-1 rounded ${user.status === "active" ? "bg-secondary text-secondary-foreground" : "bg-muted text-muted-foreground"}`}>
-                  {user.status === "active" ? "Active" : "Inactive"}
+                <span className="text-xs px-2 py-1 rounded bg-secondary text-secondary-foreground">
+                  {user.role === "field_officer" ? "Field Officer" : user.role === "back_office" ? "Back Office" : "Admin"}
                 </span>
               </div>
             ))}
@@ -315,10 +327,7 @@ export default function Settings() {
         open={usersDialogOpen}
         onOpenChange={setUsersDialogOpen}
         users={users}
-        onSave={(updatedUsers) => {
-          setUsers(updatedUsers);
-          toast.success("Users updated");
-        }}
+        onUsersChanged={fetchUsers}
       />
       <LoanProductsDialog
         open={productsDialogOpen}
