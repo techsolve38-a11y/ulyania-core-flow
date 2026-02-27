@@ -4,54 +4,109 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, Loader2, Eye, EyeOff } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 interface User {
   id: string;
   name: string;
   role: string;
   initials: string;
-  status: "active" | "inactive";
+  phone?: string;
 }
 
 interface UsersDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   users: User[];
-  onSave: (users: User[]) => void;
+  onUsersChanged: () => void;
 }
 
-export function UsersDialog({ open, onOpenChange, users, onSave }: UsersDialogProps) {
-  const [editedUsers, setEditedUsers] = useState(users);
+export function UsersDialog({ open, onOpenChange, users, onUsersChanged }: UsersDialogProps) {
   const [newUserName, setNewUserName] = useState("");
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserPassword, setNewUserPassword] = useState("");
+  const [newUserPhone, setNewUserPhone] = useState("");
   const [newUserRole, setNewUserRole] = useState("field_officer");
+  const [showPassword, setShowPassword] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [updatingRole, setUpdatingRole] = useState<string | null>(null);
+  const [deletingUser, setDeletingUser] = useState<string | null>(null);
 
-  const addUser = () => {
-    if (!newUserName.trim()) return;
-    const initials = newUserName.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
-    const newUser: User = {
-      id: `user-${Date.now()}`,
-      name: newUserName,
-      role: newUserRole,
-      initials,
-      status: "active"
-    };
-    setEditedUsers([...editedUsers, newUser]);
-    setNewUserName("");
-    setNewUserRole("field_officer");
+  const addUser = async () => {
+    if (!newUserName.trim() || !newUserEmail.trim() || !newUserPassword.trim()) {
+      toast.error("Please fill in name, email and password");
+      return;
+    }
+    if (newUserPassword.length < 6) {
+      toast.error("Password must be at least 6 characters");
+      return;
+    }
+
+    setIsCreating(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("manage-users", {
+        body: {
+          action: "create",
+          email: newUserEmail,
+          password: newUserPassword,
+          full_name: newUserName,
+          phone: newUserPhone,
+          role: newUserRole,
+        },
+      });
+
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      toast.success(`User ${newUserName} created successfully`);
+      setNewUserName("");
+      setNewUserEmail("");
+      setNewUserPassword("");
+      setNewUserPhone("");
+      setNewUserRole("field_officer");
+      onUsersChanged();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to create user");
+    } finally {
+      setIsCreating(false);
+    }
   };
 
-  const removeUser = (id: string) => {
-    setEditedUsers(editedUsers.filter(u => u.id !== id));
+  const updateRole = async (userId: string, role: string) => {
+    setUpdatingRole(userId);
+    try {
+      const { data, error } = await supabase.functions.invoke("manage-users", {
+        body: { action: "update_role", user_id: userId, role },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      toast.success("Role updated");
+      onUsersChanged();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update role");
+    } finally {
+      setUpdatingRole(null);
+    }
   };
 
-  const updateUserStatus = (id: string, status: "active" | "inactive") => {
-    setEditedUsers(editedUsers.map(u => u.id === id ? { ...u, status } : u));
-  };
-
-  const handleSave = () => {
-    onSave(editedUsers);
-    onOpenChange(false);
+  const removeUser = async (userId: string, userName: string) => {
+    if (!confirm(`Are you sure you want to delete user "${userName}"? This cannot be undone.`)) return;
+    setDeletingUser(userId);
+    try {
+      const { data, error } = await supabase.functions.invoke("manage-users", {
+        body: { action: "delete", user_id: userId },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      toast.success(`User ${userName} deleted`);
+      onUsersChanged();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to delete user");
+    } finally {
+      setDeletingUser(null);
+    }
   };
 
   const getRoleLabel = (role: string) => {
@@ -73,15 +128,42 @@ export function UsersDialog({ open, onOpenChange, users, onSave }: UsersDialogPr
           {/* Add new user */}
           <div className="space-y-3 p-3 border rounded-lg bg-muted/30">
             <Label className="text-sm font-medium">Add New User</Label>
-            <div className="flex gap-2">
+            <Input
+              placeholder="Full name"
+              value={newUserName}
+              onChange={(e) => setNewUserName(e.target.value)}
+            />
+            <Input
+              placeholder="Email address"
+              type="email"
+              value={newUserEmail}
+              onChange={(e) => setNewUserEmail(e.target.value)}
+            />
+            <div className="relative">
               <Input
-                placeholder="Full name"
-                value={newUserName}
-                onChange={(e) => setNewUserName(e.target.value)}
-                className="flex-1"
+                placeholder="Password (min 6 characters)"
+                type={showPassword ? "text" : "password"}
+                value={newUserPassword}
+                onChange={(e) => setNewUserPassword(e.target.value)}
               />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="absolute right-0 top-0 h-10 w-10"
+                onClick={() => setShowPassword(!showPassword)}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </Button>
+            </div>
+            <Input
+              placeholder="Phone (optional)"
+              value={newUserPhone}
+              onChange={(e) => setNewUserPhone(e.target.value)}
+            />
+            <div className="flex gap-2">
               <Select value={newUserRole} onValueChange={setNewUserRole}>
-                <SelectTrigger className="w-[140px]">
+                <SelectTrigger className="flex-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -90,16 +172,20 @@ export function UsersDialog({ open, onOpenChange, users, onSave }: UsersDialogPr
                   <SelectItem value="field_officer">Field Officer</SelectItem>
                 </SelectContent>
               </Select>
-              <Button size="icon" onClick={addUser} disabled={!newUserName.trim()}>
-                <Plus className="w-4 h-4" />
+              <Button onClick={addUser} disabled={isCreating || !newUserName.trim() || !newUserEmail.trim() || !newUserPassword.trim()}>
+                {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4 mr-1" />}
+                Add
               </Button>
             </div>
           </div>
 
           {/* User list */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium">Current Users</Label>
-            {editedUsers.map((user) => (
+            <Label className="text-sm font-medium">Current Users ({users.length})</Label>
+            {users.length === 0 && (
+              <p className="text-sm text-muted-foreground py-4 text-center">No users found</p>
+            )}
+            {users.map((user) => (
               <div key={user.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-xs font-medium">
@@ -111,17 +197,28 @@ export function UsersDialog({ open, onOpenChange, users, onSave }: UsersDialogPr
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Select value={user.status} onValueChange={(v) => updateUserStatus(user.id, v as "active" | "inactive")}>
-                    <SelectTrigger className="w-[100px] h-8 text-xs">
+                  <Select
+                    value={user.role}
+                    onValueChange={(v) => updateRole(user.id, v)}
+                    disabled={updatingRole === user.id}
+                  >
+                    <SelectTrigger className="w-[120px] h-8 text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="inactive">Inactive</SelectItem>
+                      <SelectItem value="admin">Admin</SelectItem>
+                      <SelectItem value="back_office">Back Office</SelectItem>
+                      <SelectItem value="field_officer">Field Officer</SelectItem>
                     </SelectContent>
                   </Select>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => removeUser(user.id)}>
-                    <Trash2 className="w-4 h-4" />
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-destructive"
+                    onClick={() => removeUser(user.id, user.name)}
+                    disabled={deletingUser === user.id}
+                  >
+                    {deletingUser === user.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                   </Button>
                 </div>
               </div>
@@ -130,9 +227,8 @@ export function UsersDialog({ open, onOpenChange, users, onSave }: UsersDialogPr
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            Close
           </Button>
-          <Button onClick={handleSave}>Save Changes</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
