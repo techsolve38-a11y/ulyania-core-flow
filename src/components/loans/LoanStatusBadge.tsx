@@ -18,7 +18,7 @@ const statusConfig: Record<LoanStatus, { label: string; className: string }> = {
 };
 
 export function LoanStatusBadge({ status }: LoanStatusBadgeProps) {
-  const config = statusConfig[status];
+  const config = statusConfig[status] || { label: status || "Unknown", className: "bg-muted text-muted-foreground" };
   
   return (
     <span className={cn("status-badge", config.className)}>
