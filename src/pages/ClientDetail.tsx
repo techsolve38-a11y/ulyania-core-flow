@@ -1,149 +1,50 @@
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, User, Phone, MapPin, CreditCard, Calendar, Mail, FileText, Edit, TrendingUp } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, User, Phone, MapPin, CreditCard, Calendar, Mail, FileText, Edit, TrendingUp, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ClientStatusBadge } from "@/components/clients/ClientStatusBadge";
 import { LoanStatusBadge } from "@/components/loans/LoanStatusBadge";
-
-// Mock data - in a real app, fetch from database
-const mockClients: Record<string, {
-  id: string;
-  name: string;
-  phone: string;
-  email: string;
-  idNumber: string;
-  location: string;
-  status: "new" | "active" | "trusted" | "loyal" | "delinquent" | "blocked";
-  joinedDate: string;
-  notes: string;
-  loans: {
-    id: string;
-    type: "MSME" | "Salary";
-    principal: number;
-    status: "applied" | "approved" | "pending" | "active" | "overdue" | "restructured" | "closed" | "written-off";
-    dueDate: string;
-  }[];
-  stats: {
-    totalLoans: number;
-    activeLoans: number;
-    completedLoans: number;
-    totalBorrowed: number;
-    totalRepaid: number;
-  };
-}> = {
-  "C-2024-0001": {
-    id: "C-2024-0001",
-    name: "Mary Wanjiku Kamau",
-    phone: "+254 712 345 678",
-    email: "mary.kamau@email.com",
-    idNumber: "12345678",
-    location: "Nairobi, Westlands",
-    status: "active",
-    joinedDate: "15 Nov 2023",
-    notes: "Reliable client with consistent repayment history. Runs a small grocery store.",
-    loans: [
-      { id: "L-2024-0156", type: "MSME", principal: 25000, status: "active", dueDate: "28 Jan 2024" },
-      { id: "L-2023-0089", type: "MSME", principal: 15000, status: "closed", dueDate: "15 Nov 2023" },
-    ],
-    stats: {
-      totalLoans: 2,
-      activeLoans: 1,
-      completedLoans: 1,
-      totalBorrowed: 40000,
-      totalRepaid: 18000,
-    },
-  },
-  "C-2024-0002": {
-    id: "C-2024-0002",
-    name: "John Ochieng Otieno",
-    phone: "+254 723 456 789",
-    email: "john.otieno@email.com",
-    idNumber: "23456789",
-    location: "Kisumu, Milimani",
-    status: "trusted",
-    joinedDate: "01 Sep 2023",
-    notes: "Government employee with stable salary. Very punctual with payments.",
-    loans: [
-      { id: "L-2024-0157", type: "Salary", principal: 50000, status: "active", dueDate: "15 Feb 2024" },
-      { id: "L-2024-0155", type: "MSME", principal: 20000, status: "closed", dueDate: "15 Dec 2023" },
-      { id: "L-2023-0045", type: "Salary", principal: 30000, status: "closed", dueDate: "01 Sep 2023" },
-    ],
-    stats: {
-      totalLoans: 3,
-      activeLoans: 1,
-      completedLoans: 2,
-      totalBorrowed: 100000,
-      totalRepaid: 60000,
-    },
-  },
-  "C-2024-0003": {
-    id: "C-2024-0003",
-    name: "Grace Muthoni Njeri",
-    phone: "+254 745 678 901",
-    email: "grace.njeri@email.com",
-    idNumber: "34567890",
-    location: "Nakuru, Town Centre",
-    status: "new",
-    joinedDate: "10 Jan 2024",
-    notes: "New client, first loan application pending approval.",
-    loans: [
-      { id: "L-2024-0160", type: "MSME", principal: 15000, status: "approved", dueDate: "01 Feb 2024" },
-    ],
-    stats: {
-      totalLoans: 1,
-      activeLoans: 0,
-      completedLoans: 0,
-      totalBorrowed: 0,
-      totalRepaid: 0,
-    },
-  },
-  "C-2024-0004": {
-    id: "C-2024-0004",
-    name: "Peter Kipchoge Ruto",
-    phone: "+254 734 567 890",
-    email: "peter.ruto@email.com",
-    idNumber: "45678901",
-    location: "Eldoret, Town Centre",
-    status: "delinquent",
-    joinedDate: "01 Oct 2023",
-    notes: "Currently has overdue payments. Follow up required.",
-    loans: [
-      { id: "L-2024-0158", type: "MSME", principal: 30000, status: "overdue", dueDate: "05 Jan 2024" },
-    ],
-    stats: {
-      totalLoans: 1,
-      activeLoans: 1,
-      completedLoans: 0,
-      totalBorrowed: 30000,
-      totalRepaid: 19050,
-    },
-  },
-  "C-2024-0005": {
-    id: "C-2024-0005",
-    name: "Sarah Akinyi Ouma",
-    phone: "+254 756 789 012",
-    email: "sarah.ouma@email.com",
-    idNumber: "56789012",
-    location: "Mombasa, Nyali",
-    status: "new",
-    joinedDate: "20 Jan 2024",
-    notes: "Business owner applying for first loan.",
-    loans: [
-      { id: "L-2024-0159", type: "MSME", principal: 40000, status: "applied", dueDate: "TBD" },
-    ],
-    stats: {
-      totalLoans: 1,
-      activeLoans: 0,
-      completedLoans: 0,
-      totalBorrowed: 0,
-      totalRepaid: 0,
-    },
-  },
-};
+import { supabase } from "@/integrations/supabase/client";
 
 export default function ClientDetail() {
   const { id } = useParams<{ id: string }>();
-  const client = id ? mockClients[id] : null;
+
+  const { data: client, isLoading } = useQuery({
+    queryKey: ["client", id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("clients")
+        .select("*")
+        .eq("client_code", id!)
+        .single();
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!id,
+  });
+
+  const { data: loans } = useQuery({
+    queryKey: ["client-loans", client?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("loan_applications")
+        .select("*")
+        .eq("client_id", client!.id)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!client?.id,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   if (!client) {
     return (
@@ -171,6 +72,10 @@ export default function ClientDetail() {
     );
   }
 
+  const activeLoans = loans?.filter((l) => l.status === "active" || l.status === "approved").length || 0;
+  const completedLoans = loans?.filter((l) => l.status === "closed").length || 0;
+  const totalBorrowed = loans?.reduce((sum, l) => sum + Number(l.principal), 0) || 0;
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -184,9 +89,9 @@ export default function ClientDetail() {
           <div>
             <div className="flex items-center gap-3">
               <h1 className="text-2xl font-semibold">{client.name}</h1>
-              <ClientStatusBadge status={client.status} />
+              <ClientStatusBadge status={client.status as any} />
             </div>
-            <p className="text-muted-foreground mt-1">{client.id}</p>
+            <p className="text-muted-foreground mt-1">{client.client_code}</p>
           </div>
         </div>
         <Button variant="outline" className="gap-2">
@@ -203,25 +108,25 @@ export default function ClientDetail() {
             <Card>
               <CardContent className="pt-6">
                 <p className="text-sm text-muted-foreground">Total Loans</p>
-                <p className="text-2xl font-semibold">{client.stats.totalLoans}</p>
+                <p className="text-2xl font-semibold">{loans?.length || 0}</p>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="pt-6">
                 <p className="text-sm text-muted-foreground">Active</p>
-                <p className="text-2xl font-semibold text-success">{client.stats.activeLoans}</p>
+                <p className="text-2xl font-semibold text-success">{activeLoans}</p>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="pt-6">
                 <p className="text-sm text-muted-foreground">Completed</p>
-                <p className="text-2xl font-semibold">{client.stats.completedLoans}</p>
+                <p className="text-2xl font-semibold">{completedLoans}</p>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="pt-6">
                 <p className="text-sm text-muted-foreground">Total Borrowed</p>
-                <p className="text-xl font-semibold">KES {client.stats.totalBorrowed.toLocaleString()}</p>
+                <p className="text-xl font-semibold">KES {totalBorrowed.toLocaleString()}</p>
               </CardContent>
             </Card>
           </div>
@@ -235,34 +140,26 @@ export default function ClientDetail() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {client.loans.length > 0 ? (
+              {loans && loans.length > 0 ? (
                 <div className="space-y-3">
-                  {client.loans.map((loan) => (
-                    <Link
+                  {loans.map((loan) => (
+                    <div
                       key={loan.id}
-                      to={`/loans/${loan.id}`}
-                      className="flex items-center justify-between p-4 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
+                      className="flex items-center justify-between p-4 rounded-lg bg-muted/50"
                     >
-                      <div className="flex items-center gap-4">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <p className="font-medium">{loan.id}</p>
-                            <span className="text-xs px-2 py-0.5 rounded bg-secondary text-secondary-foreground">
-                              {loan.type}
-                            </span>
-                          </div>
-                          <p className="text-sm text-muted-foreground">
-                            Principal: KES {loan.principal.toLocaleString()}
-                          </p>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <p className="font-medium">{loan.client_code}</p>
+                          <span className="text-xs px-2 py-0.5 rounded bg-secondary text-secondary-foreground">
+                            {loan.loan_type}
+                          </span>
                         </div>
+                        <p className="text-sm text-muted-foreground">
+                          Principal: KES {Number(loan.principal).toLocaleString()}
+                        </p>
                       </div>
-                      <div className="flex items-center gap-4">
-                        <div className="text-right">
-                          <p className="text-sm text-muted-foreground">Due: {loan.dueDate}</p>
-                        </div>
-                        <LoanStatusBadge status={loan.status} />
-                      </div>
-                    </Link>
+                      <LoanStatusBadge status={loan.status as any} />
+                    </div>
                   ))}
                 </div>
               ) : (
@@ -292,7 +189,6 @@ export default function ClientDetail() {
 
         {/* Sidebar */}
         <div className="space-y-6">
-          {/* Contact Information */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -307,20 +203,19 @@ export default function ClientDetail() {
               </div>
               <div className="flex items-center gap-3">
                 <Mail className="w-4 h-4 text-muted-foreground" />
-                <span>{client.email}</span>
+                <span>{client.email || "Not provided"}</span>
               </div>
               <div className="flex items-center gap-3">
                 <MapPin className="w-4 h-4 text-muted-foreground" />
-                <span>{client.location}</span>
+                <span>{client.location || "Not specified"}</span>
               </div>
               <div className="flex items-center gap-3">
                 <FileText className="w-4 h-4 text-muted-foreground" />
-                <span>ID: {client.idNumber}</span>
+                <span>ID: {client.id_number || "Not provided"}</span>
               </div>
             </CardContent>
           </Card>
 
-          {/* Membership Info */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -331,16 +226,13 @@ export default function ClientDetail() {
             <CardContent className="space-y-3">
               <div className="flex justify-between">
                 <span className="text-sm text-muted-foreground">Member Since</span>
-                <span className="text-sm font-medium">{client.joinedDate}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-sm text-muted-foreground">Total Repaid</span>
-                <span className="text-sm font-medium">KES {client.stats.totalRepaid.toLocaleString()}</span>
+                <span className="text-sm font-medium">
+                  {new Date(client.created_at).toLocaleDateString()}
+                </span>
               </div>
             </CardContent>
           </Card>
 
-          {/* Quick Actions */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
