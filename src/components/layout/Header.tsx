@@ -1,8 +1,22 @@
-import { Bell, Building2, Search } from "lucide-react";
+import { Bell, Building2, LogOut, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { supabase } from "@/integrations/supabase/client";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 
 export function Header() {
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      toast.error("Failed to sign out");
+    } else {
+      navigate("/auth");
+    }
+  };
+
   return (
     <header className="sticky top-0 z-40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b border-border">
       <div className="flex items-center justify-between px-4 lg:px-6 py-3">
@@ -35,6 +49,9 @@ export function Header() {
           <Button variant="ghost" size="icon" className="relative">
             <Bell className="w-5 h-5" />
             <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-destructive" />
+          </Button>
+          <Button variant="ghost" size="icon" onClick={handleLogout} title="Sign out">
+            <LogOut className="w-5 h-5" />
           </Button>
         </div>
       </div>
