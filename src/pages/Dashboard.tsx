@@ -1,17 +1,46 @@
+import { useState, useEffect } from "react";
 import { Wallet, Users, AlertTriangle, TrendingUp, ArrowUpRight, ArrowDownRight } from "lucide-react";
 import { MetricCard } from "@/components/dashboard/MetricCard";
 import { LoanStatusChart } from "@/components/dashboard/LoanStatusChart";
 import { RecentActivity } from "@/components/dashboard/RecentActivity";
 import { CollectionsOverview } from "@/components/dashboard/CollectionsOverview";
+import { supabase } from "@/integrations/supabase/client";
 
 export default function Dashboard() {
+  const [userName, setUserName] = useState("");
+  const [userRole, setUserRole] = useState("");
+  const [userInitials, setUserInitials] = useState("");
+
+  useEffect(() => {
+    const loadUser = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const name = user.user_metadata?.full_name || user.email || "User";
+      setUserName(name);
+      setUserInitials(
+        name.split(" ").map((n: string) => n[0]).join("").toUpperCase().slice(0, 2)
+      );
+
+      const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", user.id);
+      const role = roles?.[0]?.role || "user";
+      const roleLabels: Record<string, string> = {
+        admin: "Admin",
+        back_office: "Back Office",
+        field_officer: "Field Officer",
+      };
+      setUserRole(roleLabels[role] || role);
+    };
+    loadUser();
+  }, []);
+
   return (
     <div className="space-y-6">
       {/* Page header */}
       <div className="page-header">
         <h1 className="page-title">Dashboard</h1>
         <p className="page-subtitle">
-          Real-time overview of your loan portfolio
+          Welcome back, {userName || "..."} • {userRole || "Loading..."}
         </p>
       </div>
 
@@ -99,15 +128,15 @@ export default function Dashboard() {
 
           <div className="metric-card">
             <h3 className="text-sm font-medium text-muted-foreground mb-3">
-              Officer Performance
+              Logged In As
             </h3>
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
-                <span className="text-sm font-medium text-primary">JM</span>
+                <span className="text-sm font-medium text-primary">{userInitials || "..."}</span>
               </div>
               <div className="flex-1">
-                <p className="text-sm font-medium text-foreground">James Mwangi</p>
-                <p className="text-xs text-muted-foreground">24 clients • 96% collection</p>
+                <p className="text-sm font-medium text-foreground">{userName || "Loading..."}</p>
+                <p className="text-xs text-muted-foreground">{userRole}</p>
               </div>
             </div>
           </div>
