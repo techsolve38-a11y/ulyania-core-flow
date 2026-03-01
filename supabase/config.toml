@@ -2,3 +2,6 @@ project_id = "inrpmwuwrivoytvdyocx"
 
 [functions.import-transactions]
 verify_jwt = false
+
+[functions.manage-users]
+verify_jwt = false
