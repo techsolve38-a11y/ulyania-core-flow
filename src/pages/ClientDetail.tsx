@@ -96,11 +96,16 @@ export default function ClientDetail() {
             <p className="text-muted-foreground mt-1">{client.client_code}</p>
           </div>
         </div>
-        <Button variant="outline" className="gap-2">
+        <Button
+          variant="outline"
+          className="gap-2"
+          onClick={() => toast.info("Client editing is coming soon — use Settings for now")}
+        >
           <Edit className="w-4 h-4" />
           Edit Client
         </Button>
       </div>
+
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main Content */}
