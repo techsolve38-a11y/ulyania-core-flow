@@ -7,13 +7,17 @@ import {
   BookOpen,
   BarChart3,
   Settings,
-  Bell,
   Building2,
   Upload,
   Receipt,
   Inbox,
+  LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { supabase } from "@/integrations/supabase/client";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 
 const navigation = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
