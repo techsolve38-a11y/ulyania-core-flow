@@ -36,7 +36,7 @@ export default function Suspense() {
         .order("transaction_date", { ascending: false })
         .limit(200);
       if (error) throw error;
-      return data as SuspenseTx[];
+      return (data || []) as unknown as SuspenseTx[];
     },
   });
 
