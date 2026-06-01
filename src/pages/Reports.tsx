@@ -1,70 +1,126 @@
-import { BarChart3, Download, FileText, TrendingUp, Users, AlertTriangle } from "lucide-react";
+import { useState } from "react";
+import { BarChart3, Download, FileText, TrendingUp, Users, AlertTriangle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
-const reports = [
-  {
-    id: "daily-collections",
-    name: "Daily Collections Report",
-    description: "Expected vs actual collections by officer",
-    icon: TrendingUp,
-    lastGenerated: "Today, 06:00",
-    color: "text-success",
-  },
-  {
-    id: "portfolio-status",
-    name: "Portfolio Status Report",
-    description: "Loan distribution by status and type",
-    icon: BarChart3,
-    lastGenerated: "Today, 06:00",
-    color: "text-info",
-  },
-  {
-    id: "par-report",
-    name: "PAR Analysis Report",
-    description: "Portfolio at risk by aging buckets",
-    icon: AlertTriangle,
-    lastGenerated: "Today, 06:00",
-    color: "text-warning",
-  },
-  {
-    id: "officer-performance",
-    name: "Officer Performance Report",
-    description: "Collection rates and client counts by officer",
-    icon: Users,
-    lastGenerated: "Today, 06:00",
-    color: "text-primary",
-  },
-  {
-    id: "penalty-report",
-    name: "Penalties Report",
-    description: "Accrued vs collected penalties",
-    icon: FileText,
-    lastGenerated: "Today, 06:00",
-    color: "text-destructive",
-  },
-  {
-    id: "sms-log",
-    name: "SMS Delivery Log",
-    description: "All system-triggered SMS messages",
-    icon: FileText,
-    lastGenerated: "Today, 06:00",
-    color: "text-muted-foreground",
-  },
+type ReportId =
+  | "daily-collections"
+  | "portfolio-status"
+  | "par-report"
+  | "officer-performance"
+  | "penalty-report"
+  | "sms-log";
+
+const reports: { id: ReportId; name: string; description: string; icon: any; color: string }[] = [
+  { id: "daily-collections", name: "Daily Collections Report", description: "Posted repayments grouped by day", icon: TrendingUp, color: "text-success" },
+  { id: "portfolio-status", name: "Portfolio Status Report", description: "Active loans with outstanding balances", icon: BarChart3, color: "text-info" },
+  { id: "par-report", name: "PAR Analysis Report", description: "Portfolio at risk — overdue loans", icon: AlertTriangle, color: "text-warning" },
+  { id: "officer-performance", name: "Officer Performance Report", description: "Loans created by each user", icon: Users, color: "text-primary" },
+  { id: "penalty-report", name: "Penalties Report", description: "Outstanding penalty balances by loan", icon: FileText, color: "text-destructive" },
+  { id: "sms-log", name: "SMS Delivery Log", description: "SMS history (coming soon)", icon: FileText, color: "text-muted-foreground" },
 ];
 
+function toCsv(rows: Record<string, any>[]): string {
+  if (!rows.length) return "No data";
+  const headers = Object.keys(rows[0]);
+  const escape = (v: any) => {
+    if (v === null || v === undefined) return "";
+    const s = String(v).replace(/"/g, '""');
+    return /[",\n]/.test(s) ? `"${s}"` : s;
+  };
+  return [headers.join(","), ...rows.map((r) => headers.map((h) => escape(r[h])).join(","))].join("\n");
+}
+
+function download(filename: string, csv: string) {
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+async function generate(id: ReportId): Promise<Record<string, any>[]> {
+  switch (id) {
+    case "daily-collections": {
+      const { data } = await supabase
+        .from("transactions")
+        .select("posted_at, credit, client_id, loan_id, allocation")
+        .eq("match_status", "posted")
+        .order("posted_at", { ascending: false });
+      return (data || []).map((t) => ({
+        posted_at: t.posted_at,
+        amount: t.credit,
+        client_id: t.client_id,
+        loan_id: t.loan_id,
+        penalty: (t.allocation as any)?.penalty ?? 0,
+        interest: (t.allocation as any)?.interest ?? 0,
+        principal: (t.allocation as any)?.principal ?? 0,
+      }));
+    }
+    case "portfolio-status": {
+      const { data } = await supabase.from("loans").select("*");
+      return (data || []) as any[];
+    }
+    case "par-report": {
+      const { data } = await supabase.from("loans").select("*").in("status", ["overdue"]);
+      return (data || []) as any[];
+    }
+    case "officer-performance": {
+      const { data } = await supabase
+        .from("loan_applications")
+        .select("created_by, status, principal");
+      const grouped: Record<string, { user: string; count: number; total: number }> = {};
+      (data || []).forEach((row: any) => {
+        const k = row.created_by || "unknown";
+        grouped[k] = grouped[k] || { user: k, count: 0, total: 0 };
+        grouped[k].count += 1;
+        grouped[k].total += Number(row.principal);
+      });
+      return Object.values(grouped);
+    }
+    case "penalty-report": {
+      const { data } = await supabase
+        .from("loans")
+        .select("id, client_code, outstanding_penalty, status")
+        .gt("outstanding_penalty", 0);
+      return (data || []) as any[];
+    }
+    case "sms-log":
+      return [];
+  }
+}
+
 export default function Reports() {
+  const [busy, setBusy] = useState<ReportId | null>(null);
+
+  const handleExport = async (id: ReportId) => {
+    setBusy(id);
+    try {
+      const rows = await generate(id);
+      if (!rows.length) {
+        toast.info("No data available for this report yet");
+        return;
+      }
+      download(`${id}-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows));
+      toast.success("Report downloaded");
+    } catch (e: any) {
+      toast.error(e.message || "Failed to generate report");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      {/* Page header */}
       <div className="page-header">
         <h1 className="page-title">Reports & Audit</h1>
-        <p className="page-subtitle">
-          Generate and download portfolio reports
-        </p>
+        <p className="page-subtitle">Generate and download portfolio reports</p>
       </div>
 
-      {/* Report cards grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {reports.map((report) => (
           <Card key={report.id} className="hover:shadow-md transition-shadow animate-fade-in">
@@ -75,56 +131,28 @@ export default function Reports() {
                 </div>
               </div>
               <CardTitle className="text-base mt-3">{report.name}</CardTitle>
-              <CardDescription className="text-sm">
-                {report.description}
-              </CardDescription>
+              <CardDescription className="text-sm">{report.description}</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-muted-foreground">
-                  Last: {report.lastGenerated}
-                </p>
-                <Button variant="outline" size="sm">
-                  <Download className="w-3 h-3 mr-1" />
-                  Export
+              <div className="flex items-center justify-end">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleExport(report.id)}
+                  disabled={busy === report.id}
+                >
+                  {busy === report.id ? (
+                    <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                  ) : (
+                    <Download className="w-3 h-3 mr-1" />
+                  )}
+                  Export CSV
                 </Button>
               </div>
             </CardContent>
           </Card>
         ))}
       </div>
-
-      {/* Audit log preview */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Recent Audit Log</CardTitle>
-          <CardDescription>
-            System actions and user activities
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {[
-              { action: "Loan L-2024-0156 disbursed", user: "System", time: "14:32:15" },
-              { action: "Application A-2024-0089 submitted", user: "James Mwangi", time: "14:28:00" },
-              { action: "Client C-2024-0001 status updated to Active", user: "System", time: "14:25:12" },
-              { action: "Repayment TXN-002 recorded", user: "System", time: "09:15:42" },
-              { action: "Login successful", user: "James Mwangi", time: "08:45:00" },
-            ].map((log, i) => (
-              <div key={i} className="flex items-center justify-between py-2 border-b border-border last:border-0">
-                <div>
-                  <p className="text-sm text-foreground">{log.action}</p>
-                  <p className="text-xs text-muted-foreground">by {log.user}</p>
-                </div>
-                <span className="text-xs text-muted-foreground font-mono">{log.time}</span>
-              </div>
-            ))}
-          </div>
-          <Button variant="link" className="mt-4 p-0 h-auto text-primary">
-            View full audit log →
-          </Button>
-        </CardContent>
-      </Card>
     </div>
   );
 }
