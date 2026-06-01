@@ -1,6 +1,7 @@
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, User, Phone, MapPin, CreditCard, Calendar, Mail, FileText, Edit, TrendingUp, Loader2, Printer, Send } from "lucide-react";
+import { ArrowLeft, User, Phone, MapPin, CreditCard, Calendar, Mail, FileText, Edit, TrendingUp, Loader2, Printer, Send, HandCoins } from "lucide-react";
+import { RecordCashCollectionDialog } from "@/components/collections/RecordCashCollectionDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ClientStatusBadge } from "@/components/clients/ClientStatusBadge";
