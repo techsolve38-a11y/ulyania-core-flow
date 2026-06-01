@@ -5,6 +5,7 @@ import { LoanStatusChart } from "@/components/dashboard/LoanStatusChart";
 import { RecentActivity } from "@/components/dashboard/RecentActivity";
 import { CollectionsOverview } from "@/components/dashboard/CollectionsOverview";
 import { supabase } from "@/integrations/supabase/client";
+import { RecordCashCollectionDialog } from "@/components/collections/RecordCashCollectionDialog";
 
 export default function Dashboard() {
   const [userName, setUserName] = useState("");
@@ -37,11 +38,14 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       {/* Page header */}
-      <div className="page-header">
-        <h1 className="page-title">Dashboard</h1>
-        <p className="page-subtitle">
-          Welcome back, {userName || "..."} • {userRole || "Loading..."}
-        </p>
+      <div className="page-header flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div>
+          <h1 className="page-title">Dashboard</h1>
+          <p className="page-subtitle">
+            Welcome back, {userName || "..."} • {userRole || "Loading..."}
+          </p>
+        </div>
+        <RecordCashCollectionDialog />
       </div>
 
       {/* Key metrics */}
