@@ -190,6 +190,7 @@ export type Database = {
           due_date: string | null
           id: string
           interest_amount: number
+          last_penalty_date: string | null
           loan_application_id: string | null
           outstanding_interest: number
           outstanding_penalty: number
@@ -208,6 +209,7 @@ export type Database = {
           due_date?: string | null
           id?: string
           interest_amount?: number
+          last_penalty_date?: string | null
           loan_application_id?: string | null
           outstanding_interest?: number
           outstanding_penalty?: number
@@ -226,6 +228,7 @@ export type Database = {
           due_date?: string | null
           id?: string
           interest_amount?: number
+          last_penalty_date?: string | null
           loan_application_id?: string | null
           outstanding_interest?: number
           outstanding_penalty?: number
@@ -390,6 +393,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      apply_overdue_penalties: {
+        Args: never
+        Returns: {
+          days_charged: number
+          loan_id: string
+          penalty_added: number
+        }[]
+      }
       can_access_clients: { Args: { _user_id: string }; Returns: boolean }
       can_modify_transactions: { Args: { _user_id: string }; Returns: boolean }
       can_view_transactions: { Args: { _user_id: string }; Returns: boolean }
