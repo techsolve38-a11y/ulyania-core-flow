@@ -66,7 +66,8 @@ export default function Applications() {
   const selectedLoan = loanTypes[loanType];
   const interestAmount = selectedLoan ? principalNum * selectedLoan.interest : 0;
   const processingFee = principalNum * 0.02;
-  const totalDue = principalNum + interestAmount + processingFee;
+  // Total due = principal + interest only. Processing fee is collected separately at disbursement.
+  const totalDue = principalNum + interestAmount;
 
   const handleSubmit = async () => {
     if (!selectedClientData || !selectedLoan) return;
