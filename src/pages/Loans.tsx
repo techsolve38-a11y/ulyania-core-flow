@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, Filter, CreditCard } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { LoanCard } from "@/components/loans/LoanCard";
@@ -17,6 +17,18 @@ export default function Loans() {
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [activeTab, setActiveTab] = useState("all");
+  const queryClient = useQueryClient();
+
+  // Refetch list when any loan row changes (penalty engine, payments, status flips)
+  useEffect(() => {
+    const channel = supabase
+      .channel("loans-list")
+      .on("postgres_changes", { event: "*", schema: "public", table: "loans" }, () => {
+        queryClient.invalidateQueries({ queryKey: ["loans"] });
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [queryClient]);
 
   const { data: loans = [], isLoading } = useQuery({
     queryKey: ["loans"],

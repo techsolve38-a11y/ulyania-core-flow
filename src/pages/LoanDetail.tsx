@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -133,6 +133,22 @@ export default function LoanDetail() {
     queryFn: () => fetchLoan(id!),
     enabled: !!id,
   });
+
+  // Live updates: refetch when this loan row changes (e.g. overdue penalty applied)
+  useEffect(() => {
+    if (!id) return;
+    const channel = supabase
+      .channel(`loan-detail-${id}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "loans", filter: `id=eq.${id}` },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ["loan-detail", id] });
+        }
+      )
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [id, queryClient]);
 
   const { data: client } = useQuery({
     queryKey: ["loan-client", loan?.client_id],
