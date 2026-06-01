@@ -394,6 +394,47 @@ export default function LoanDetail() {
               )}
             </CardContent>
           </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Clock className="w-5 h-5" />
+                Repayment Schedule
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-xs text-muted-foreground mb-3">
+                {weeks} weekly installments of KES {Math.round(installment).toLocaleString()}
+                {loan.disbursed_at ? " from disbursement" : " (projected from today — not yet disbursed)"}
+              </p>
+              <div className="rounded-md border border-border overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/50 text-muted-foreground">
+                    <tr>
+                      <th className="text-left px-3 py-2 font-medium">#</th>
+                      <th className="text-left px-3 py-2 font-medium">Due Date</th>
+                      <th className="text-right px-3 py-2 font-medium">Installment</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {schedule.map((row) => (
+                      <tr key={row.week} className="border-t border-border">
+                        <td className="px-3 py-2">Week {row.week}</td>
+                        <td className="px-3 py-2">{row.date.toLocaleDateString()}</td>
+                        <td className="px-3 py-2 text-right font-medium">
+                          KES {Math.round(row.amount).toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                    <tr className="border-t border-border bg-muted/30 font-semibold">
+                      <td className="px-3 py-2" colSpan={2}>Total</td>
+                      <td className="px-3 py-2 text-right">KES {loan.total_due.toLocaleString()}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
         </div>
 
         <div className="space-y-6">
