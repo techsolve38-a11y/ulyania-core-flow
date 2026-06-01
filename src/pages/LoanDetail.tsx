@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   User,
-  Calendar,
   CreditCard,
   Clock,
   Phone,
@@ -14,12 +13,23 @@ import {
   Loader2,
   Printer,
   Send,
+  CheckCircle,
+  XCircle,
+  Banknote,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoanStatusBadge } from "@/components/loans/LoanStatusBadge";
 import { Progress } from "@/components/ui/progress";
 import { PostTransactionDialog } from "@/components/suspense/PostTransactionDialog";
+import { DisburseLoanDialog } from "@/components/loans/DisburseLoanDialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -39,6 +49,8 @@ interface LoanView {
   disbursed_at: string | null;
   due_date: string | null;
   created_at: string;
+  duration_weeks: number | null;
+  rejection_reason: string | null;
   source: "loan" | "application";
 }
 
@@ -67,6 +79,8 @@ async function fetchLoan(id: string): Promise<LoanView | null> {
       disbursed_at: loan.disbursed_at,
       due_date: loan.due_date,
       created_at: loan.created_at,
+      duration_weeks: null,
+      rejection_reason: null,
       source: "loan",
     };
   }
@@ -96,6 +110,8 @@ async function fetchLoan(id: string): Promise<LoanView | null> {
     disbursed_at: null,
     due_date: null,
     created_at: app.created_at,
+    duration_weeks: app.duration_weeks ?? null,
+    rejection_reason: (app as any).rejection_reason ?? null,
     source: "application",
   };
 }
@@ -104,8 +120,13 @@ export default function LoanDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user: currentUser } = useCurrentUser();
   const [payOpen, setPayOpen] = useState(false);
   const [payAmount, setPayAmount] = useState("");
+  const [disburseOpen, setDisburseOpen] = useState(false);
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
+  const [acting, setActing] = useState(false);
 
   const { data: loan, isLoading } = useQuery({
     queryKey: ["loan-detail", id],
@@ -217,6 +238,40 @@ export default function LoanDetail() {
   };
 
   const handlePrint = () => window.print();
+
+  const canModify = currentUser && (currentUser.role === "admin" || currentUser.role === "back_office");
+
+  const handleApprove = async () => {
+    if (!loan) return;
+    setActing(true);
+    const { data: { user } } = await supabase.auth.getUser();
+    const { error } = await supabase
+      .from("loan_applications")
+      .update({ status: "approved", approved_at: new Date().toISOString(), approved_by: user?.id ?? null })
+      .eq("id", loan.id);
+    setActing(false);
+    if (error) { toast.error(error.message); return; }
+    toast.success("Application approved");
+    queryClient.invalidateQueries({ queryKey: ["loan-detail", id] });
+    queryClient.invalidateQueries({ queryKey: ["loan-applications"] });
+  };
+
+  const handleReject = async () => {
+    if (!loan) return;
+    setActing(true);
+    const { error } = await supabase
+      .from("loan_applications")
+      .update({ status: "rejected", rejection_reason: rejectReason || "No reason provided" })
+      .eq("id", loan.id);
+    setActing(false);
+    if (error) { toast.error(error.message); return; }
+    toast.success("Application rejected");
+    setRejectOpen(false);
+    setRejectReason("");
+    queryClient.invalidateQueries({ queryKey: ["loan-detail", id] });
+    queryClient.invalidateQueries({ queryKey: ["loan-applications"] });
+  };
+
 
   return (
     <div className="space-y-6">
@@ -406,41 +461,77 @@ export default function LoanDetail() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              {payOpen ? (
-                <div className="space-y-2">
-                  <input
-                    type="number"
-                    placeholder="Amount (KES)"
-                    value={payAmount}
-                    onChange={(e) => setPayAmount(e.target.value)}
-                    className="w-full px-3 py-2 rounded-md border border-input bg-background text-sm"
-                    autoFocus
-                  />
-                  <div className="flex gap-2">
-                    <Button className="flex-1" onClick={handleRecordPayment}>
-                      Continue
+              {/* Application lifecycle actions */}
+              {loan.source === "application" && loan.status === "applied" && (
+                canModify ? (
+                  <>
+                    <Button className="w-full" onClick={handleApprove} disabled={acting}>
+                      <CheckCircle className="w-4 h-4 mr-2" />
+                      Approve Application
                     </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setPayOpen(false);
-                        setPayAmount("");
-                      }}
-                    >
-                      Cancel
+                    <Button className="w-full" variant="destructive" onClick={() => setRejectOpen(true)} disabled={acting}>
+                      <XCircle className="w-4 h-4 mr-2" />
+                      Reject Application
                     </Button>
-                  </div>
-                </div>
-              ) : (
-                <Button
-                  className="w-full"
-                  onClick={() => setPayOpen(true)}
-                  disabled={loan.source !== "loan"}
-                >
-                  <DollarSign className="w-4 h-4 mr-2" />
-                  Record Payment
-                </Button>
+                  </>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Awaiting back-office approval.</p>
+                )
               )}
+              {loan.source === "application" && loan.status === "approved" && (
+                canModify ? (
+                  <Button className="w-full" onClick={() => setDisburseOpen(true)} disabled={acting}>
+                    <Banknote className="w-4 h-4 mr-2" />
+                    Disburse Loan
+                  </Button>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Approved — awaiting back-office disbursement.</p>
+                )
+              )}
+              {loan.source === "application" && loan.status === "rejected" && (
+                <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
+                  <p className="font-medium text-destructive">Application rejected</p>
+                  {loan.rejection_reason && (
+                    <p className="text-xs text-muted-foreground mt-1">{loan.rejection_reason}</p>
+                  )}
+                </div>
+              )}
+
+              {/* Live loan: payments */}
+              {loan.source === "loan" && (
+                payOpen ? (
+                  <div className="space-y-2">
+                    <input
+                      type="number"
+                      placeholder="Amount (KES)"
+                      value={payAmount}
+                      onChange={(e) => setPayAmount(e.target.value)}
+                      className="w-full px-3 py-2 rounded-md border border-input bg-background text-sm"
+                      autoFocus
+                    />
+                    <div className="flex gap-2">
+                      <Button className="flex-1" onClick={handleRecordPayment}>
+                        Continue
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setPayOpen(false);
+                          setPayAmount("");
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button className="w-full" onClick={() => setPayOpen(true)}>
+                    <DollarSign className="w-4 h-4 mr-2" />
+                    Record Payment
+                  </Button>
+                )
+              )}
+
               <Button className="w-full" variant="outline" onClick={handleSendReminder}>
                 <Send className="w-4 h-4 mr-2" />
                 Send Reminder
@@ -449,12 +540,8 @@ export default function LoanDetail() {
                 <Printer className="w-4 h-4 mr-2" />
                 Print Statement
               </Button>
-              {loan.source !== "loan" && (
-                <p className="text-xs text-muted-foreground pt-1">
-                  Payments can be recorded once the loan is disbursed.
-                </p>
-              )}
             </CardContent>
+
           </Card>
         </div>
       </div>
@@ -471,6 +558,49 @@ export default function LoanDetail() {
           }}
         />
       )}
+
+      {loan.source === "application" && (
+        <DisburseLoanDialog
+          application={{
+            id: loan.id,
+            client_id: loan.client_id,
+            client_code: loan.client_code,
+            principal: loan.principal,
+            interest_amount: loan.interest_amount,
+            processing_fee: loan.processing_fee,
+            total_due: loan.total_due,
+            duration_weeks: loan.duration_weeks,
+          }}
+          open={disburseOpen}
+          onOpenChange={setDisburseOpen}
+          onDisbursed={(loanId) => {
+            setDisburseOpen(false);
+            queryClient.invalidateQueries({ queryKey: ["loans"] });
+            queryClient.invalidateQueries({ queryKey: ["loan-applications"] });
+            navigate(`/loans/${loanId}`);
+          }}
+        />
+      )}
+
+      <AlertDialog open={rejectOpen} onOpenChange={setRejectOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reject this application?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The applicant will be marked as rejected. Reason is shown on the application record.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-2">
+            <Label className="text-xs">Reason</Label>
+            <Textarea rows={3} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="e.g. insufficient KYC, repayment capacity concerns" />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setRejectReason("")}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleReject}>Reject</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
