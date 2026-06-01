@@ -248,9 +248,18 @@ export default function ClientDetail() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
+              <RecordCashCollectionDialog
+                clientId={client.id}
+                trigger={
+                  <Button className="w-full" variant="default">
+                    <HandCoins className="w-4 h-4 mr-2" />
+                    Record Cash Collection
+                  </Button>
+                }
+              />
               <Button
                 className="w-full"
-                variant="default"
+                variant="outline"
                 onClick={() => navigate(`/applications?clientId=${client.id}`)}
               >
                 <CreditCard className="w-4 h-4 mr-2" />
