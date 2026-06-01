@@ -255,11 +255,9 @@ export default function LoanDetail() {
 
   const handlePrint = () => window.print();
 
-  // Bootstrap fallback: users without an assigned role can act (matches can_access_clients pattern)
   const canModify = !!currentUser && (
     currentUser.role === "admin" ||
-    currentUser.role === "back_office" ||
-    currentUser.role === "user"
+    currentUser.role === "back_office"
   );
 
   // Build a weekly repayment schedule from disbursement (or today for un-disbursed apps)
