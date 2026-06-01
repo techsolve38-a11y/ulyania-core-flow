@@ -283,6 +283,39 @@ export default function ClientDetail() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
+                <UserCheck className="w-5 h-5" />
+                Assigned Officer
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-sm">
+                {officers.find((o) => o.id === (client as any).assigned_officer_id)?.name ||
+                  (canAssign ? "Unassigned" : "Not assigned")}
+              </p>
+              {canAssign && (
+                <Select
+                  value={(client as any).assigned_officer_id || "__none__"}
+                  onValueChange={reassign}
+                  disabled={reassigning}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Assign officer" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Unassigned</SelectItem>
+                    {officers.map((o) => (
+                      <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </CardContent>
+          </Card>
+
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
                 <TrendingUp className="w-5 h-5" />
                 Quick Actions
               </CardTitle>
