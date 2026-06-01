@@ -416,7 +416,7 @@ export type Database = {
       show_trgm: { Args: { "": string }; Returns: string[] }
     }
     Enums: {
-      app_role: "admin" | "back_office" | "field_officer"
+      app_role: "admin" | "back_office" | "field_officer" | "user"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -544,7 +544,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "back_office", "field_officer"],
+      app_role: ["admin", "back_office", "field_officer", "user"],
     },
   },
 } as const

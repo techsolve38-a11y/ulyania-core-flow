@@ -1,60 +1,53 @@
+## Tidy up role handling + add `user` (client) role
 
-# Approve & Disburse from Loan Detail
+Two small, related changes.
 
-Right now Loan Detail can only **view** an application and "Record Payment" once a loan exists. There's no way to approve, reject, or disburse — and no code path anywhere creates a `loans` row from an approved application. This plan closes both gaps.
+### 1. Tidy the role fallback that triggered the RLS error
 
-## What you'll see
+The previous "no role = treat as user" UI fallback in `useCurrentUser` and `LoanDetail` is what let an unassigned account try to disburse and hit `row violates row-level security policy`. Now that you have an admin row, we lock the contract down end-to-end:
 
-On a Loan Detail page whose `source = "application"`:
+- `src/hooks/useCurrentUser.ts` — when a user has no row in `user_roles`, return `role: null` (instead of the synthetic `"user"`). Label becomes `"No role assigned"`.
+- `src/pages/LoanDetail.tsx` — confirm `canModify` only allows `admin` / `back_office` (already changed last turn; just verifying the file is clean and removing any stale comments).
+- `src/components/settings/UsersDialog.tsx` — add `Client (user)` to the role dropdowns so admins can assign the new role from the UI.
+- `supabase/functions/manage-users/index.ts` — accept the new role value when creating / updating users (it's pass-through, but we add it to the allow-list label map).
 
-- **status = applied** → big "Approve" (primary) and "Reject" (destructive) buttons in the Actions card. Record Payment stays disabled.
-- **status = approved** → "Disburse Loan" primary button replaces them. Opens a small confirmation showing principal, fees, total due, and a date picker for the due date (defaults to today + product duration). Confirming creates the `loans` row, marks the application `active`, and the page reloads showing the live loan with outstanding balances.
-- **status = rejected** → read-only banner "Application rejected" + reason if captured.
+No new RLS policies are loosened. Field Officers / Clients still cannot post to ledgers — `can_modify_transactions` keeps gating `loans`, `transactions`, `expenses`, `suspense_notes`.
 
-On a Loan Detail page whose `source = "loan"` (already disbursed): unchanged.
+### 2. Add the `user` role to the `app_role` enum
 
-RBAC: all three buttons hidden for field officers (uses existing `can_modify_transactions`-style check via `useCurrentUser`). Field officers see a muted "Awaiting back-office approval" line.
+`field_officer` already exists in the enum (and in the RBAC memory), so the only new value is `user` — the client-facing role for the customer UI you'll build later.
 
-## Technical changes
+Migration:
 
-### 1. New action: Approve
-- Mutation: `UPDATE loan_applications SET status='approved' WHERE id=:id`.
-- Invalidate `["loan-detail", id]` and `["loan-applications"]`.
-
-### 2. New action: Reject
-- Confirm dialog with optional reason `Textarea`.
-- Mutation: `UPDATE loan_applications SET status='rejected'` (reason stored in a new nullable `rejection_reason text` column on `loan_applications` — small migration).
-
-### 3. New action: Disburse (the missing piece)
-- Confirmation dialog: shows principal / interest / fee / total due (read-only from the application), editable **Disbursement date** (defaults to now) and **Due date** (defaults to now + `duration_weeks * 7` days).
-- On confirm, in a single Supabase call sequence:
-  1. `INSERT INTO loans` with `client_id`, `client_code`, `loan_application_id = app.id`, `principal`, `interest_amount`, `processing_fee`, `total_due`, `outstanding_principal = principal`, `outstanding_interest = interest_amount`, `outstanding_penalty = 0`, `disbursed_at`, `due_date`, `status = 'active'`.
-  2. `UPDATE loan_applications SET status='active'` for the same id.
-  3. Optionally `INSERT INTO transactions` a `debit` entry tagged `match_status='posted'` describing "Disbursement of KES X to client" so it appears in the ledger (keeps double-entry honesty).
-- After success, `navigate(/loans/<new loan id>)` so the user lands on the live loan view with payments enabled.
-
-### 4. Loan Detail data fetch
-- `fetchLoan` already falls back to `loan_applications`. Extend the returned shape with `duration_weeks` so the disburse dialog can compute the default due date.
-
-### 5. Migration
 ```sql
-ALTER TABLE public.loan_applications
-  ADD COLUMN IF NOT EXISTS rejection_reason text,
-  ADD COLUMN IF NOT EXISTS approved_at timestamptz,
-  ADD COLUMN IF NOT EXISTS approved_by uuid,
-  ADD COLUMN IF NOT EXISTS disbursed_loan_id uuid;
+ALTER TYPE public.app_role ADD VALUE IF NOT EXISTS 'user';
 ```
-No new tables, no RLS changes (existing policies already allow authenticated update; back-office gating is enforced in the UI via role check, matching the existing pattern on this table).
 
-### 6. Files touched
-- `src/pages/LoanDetail.tsx` — add Approve / Reject / Disburse actions card section, role gating, the disburse confirmation dialog.
-- `src/components/loans/DisburseLoanDialog.tsx` *(new)* — encapsulates the disburse confirmation + insert logic.
-- One migration as above.
+That's it. No table changes, no policy changes. Existing security-definer functions (`has_role`, `can_access_clients`, `can_modify_transactions`, `can_view_transactions`) keep working — `user` simply won't satisfy `can_modify_transactions` or `can_access_clients`, which is the correct behaviour for a client account.
 
-## Out of scope
+When you later build the client portal, we'll add narrowly-scoped RLS policies like:
 
-- SMS notification to client on approval / disbursement (covered by existing SMS templates feature, can be wired in a follow-up).
-- Multi-step approval workflow (single back-office click is enough for now).
-- Editing application terms during approval (must reject and re-apply).
+```sql
+-- Example for later, not part of this change
+CREATE POLICY "Clients view own loans"
+ON public.loans FOR SELECT TO authenticated
+USING (has_role(auth.uid(), 'user') AND client_id = (
+  SELECT id FROM clients WHERE created_by = auth.uid()  -- or a profile→client link
+));
+```
 
-Approve this and I'll build it.
+### Files touched
+
+- `supabase/migrations/<new>.sql` — `ALTER TYPE app_role ADD VALUE 'user'`
+- `src/hooks/useCurrentUser.ts` — drop synthetic `"user"` fallback, return `null` role
+- `src/components/settings/UsersDialog.tsx` — add `Client` option to both role selects
+- `src/pages/LoanDetail.tsx` — verify cleanup (no behavioural change beyond last turn)
+- `supabase/functions/manage-users/index.ts` — extend role label/allow-list
+
+### Out of scope
+
+- Building the client-facing UI (you said that comes later).
+- Linking a `clients` row to an `auth.users` row — needed before client RLS can be written, but separate work.
+- Changing the `field_officer` role; it already exists.
+
+Approve and I'll switch to build mode.
