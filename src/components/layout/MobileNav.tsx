@@ -12,6 +12,7 @@ import {
   Upload,
   Receipt,
   Inbox,
+  HandCoins,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,7 @@ const primaryNav = [
 ];
 
 const moreNav = [
+  { name: "Record Collection", href: "/my-collections", icon: HandCoins },
   { name: "Review Applications", href: "/applications/list", icon: FileText },
   { name: "Expenses", href: "/expenses", icon: Receipt },
   { name: "Ledger", href: "/ledger", icon: BookOpen },
