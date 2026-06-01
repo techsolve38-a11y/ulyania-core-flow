@@ -11,6 +11,7 @@ import {
   Building2,
   Upload,
   Receipt,
+  Inbox,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +23,7 @@ const navigation = [
   { name: "Review Applications", href: "/applications/list", icon: FileText },
   { name: "Expenses", href: "/expenses", icon: Receipt },
   { name: "Ledger", href: "/ledger", icon: BookOpen },
+  { name: "Transaction Review", href: "/suspense", icon: Inbox },
   { name: "Reports", href: "/reports", icon: BarChart3 },
   { name: "Import Data", href: "/import", icon: Upload },
   { name: "Settings", href: "/settings", icon: Settings },
