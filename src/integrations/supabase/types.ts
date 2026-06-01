@@ -23,6 +23,7 @@ export type Database = {
           id: string
           id_number: string | null
           location: string | null
+          mpesa_phone: string | null
           name: string
           notes: string | null
           phone: string
@@ -37,6 +38,7 @@ export type Database = {
           id?: string
           id_number?: string | null
           location?: string | null
+          mpesa_phone?: string | null
           name: string
           notes?: string | null
           phone: string
@@ -51,6 +53,7 @@ export type Database = {
           id?: string
           id_number?: string | null
           location?: string | null
+          mpesa_phone?: string | null
           name?: string
           notes?: string | null
           phone?: string
@@ -166,6 +169,63 @@ export type Database = {
           },
         ]
       }
+      loans: {
+        Row: {
+          client_code: string
+          client_id: string
+          created_at: string
+          disbursed_at: string | null
+          due_date: string | null
+          id: string
+          interest_amount: number
+          loan_application_id: string | null
+          outstanding_interest: number
+          outstanding_penalty: number
+          outstanding_principal: number
+          principal: number
+          processing_fee: number
+          status: string
+          total_due: number
+          updated_at: string
+        }
+        Insert: {
+          client_code: string
+          client_id: string
+          created_at?: string
+          disbursed_at?: string | null
+          due_date?: string | null
+          id?: string
+          interest_amount?: number
+          loan_application_id?: string | null
+          outstanding_interest?: number
+          outstanding_penalty?: number
+          outstanding_principal?: number
+          principal?: number
+          processing_fee?: number
+          status?: string
+          total_due?: number
+          updated_at?: string
+        }
+        Update: {
+          client_code?: string
+          client_id?: string
+          created_at?: string
+          disbursed_at?: string | null
+          due_date?: string | null
+          id?: string
+          interest_amount?: number
+          loan_application_id?: string | null
+          outstanding_interest?: number
+          outstanding_penalty?: number
+          outstanding_principal?: number
+          principal?: number
+          processing_fee?: number
+          status?: string
+          total_due?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string
@@ -193,38 +253,89 @@ export type Database = {
         }
         Relationships: []
       }
+      suspense_notes: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          note: string | null
+          suggested_client_ids: string[] | null
+          transaction_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          note?: string | null
+          suggested_client_ids?: string[] | null
+          transaction_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          note?: string | null
+          suggested_client_ids?: string[] | null
+          transaction_id?: string
+        }
+        Relationships: []
+      }
       transactions: {
         Row: {
+          allocation: Json | null
+          client_id: string | null
           created_at: string
           created_by: string | null
           credit: number | null
           debit: number | null
           description: string | null
           id: string
+          loan_id: string | null
+          match_confidence: number | null
+          match_reason: string | null
+          match_status: string
+          posted_at: string | null
+          posted_by: string | null
           running_balance: number
           transaction_date: string
           updated_at: string
           updated_by: string | null
         }
         Insert: {
+          allocation?: Json | null
+          client_id?: string | null
           created_at?: string
           created_by?: string | null
           credit?: number | null
           debit?: number | null
           description?: string | null
           id?: string
+          loan_id?: string | null
+          match_confidence?: number | null
+          match_reason?: string | null
+          match_status?: string
+          posted_at?: string | null
+          posted_by?: string | null
           running_balance?: number
           transaction_date: string
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
+          allocation?: Json | null
+          client_id?: string | null
           created_at?: string
           created_by?: string | null
           credit?: number | null
           debit?: number | null
           description?: string | null
           id?: string
+          loan_id?: string | null
+          match_confidence?: number | null
+          match_reason?: string | null
+          match_status?: string
+          posted_at?: string | null
+          posted_by?: string | null
           running_balance?: number
           transaction_date?: string
           updated_at?: string
@@ -269,6 +380,8 @@ export type Database = {
         Returns: boolean
       }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
+      show_limit: { Args: never; Returns: number }
+      show_trgm: { Args: { "": string }; Returns: string[] }
     }
     Enums: {
       app_role: "admin" | "back_office" | "field_officer"
