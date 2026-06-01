@@ -380,6 +380,17 @@ export type Database = {
         Returns: boolean
       }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
+      match_clients_by_name: {
+        Args: { _limit?: number; _query: string }
+        Returns: {
+          client_code: string
+          id: string
+          mpesa_phone: string
+          name: string
+          phone: string
+          similarity: number
+        }[]
+      }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
     }
