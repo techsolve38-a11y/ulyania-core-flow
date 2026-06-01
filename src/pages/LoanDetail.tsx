@@ -558,6 +558,49 @@ export default function LoanDetail() {
           }}
         />
       )}
+
+      {loan.source === "application" && (
+        <DisburseLoanDialog
+          application={{
+            id: loan.id,
+            client_id: loan.client_id,
+            client_code: loan.client_code,
+            principal: loan.principal,
+            interest_amount: loan.interest_amount,
+            processing_fee: loan.processing_fee,
+            total_due: loan.total_due,
+            duration_weeks: loan.duration_weeks,
+          }}
+          open={disburseOpen}
+          onOpenChange={setDisburseOpen}
+          onDisbursed={(loanId) => {
+            setDisburseOpen(false);
+            queryClient.invalidateQueries({ queryKey: ["loans"] });
+            queryClient.invalidateQueries({ queryKey: ["loan-applications"] });
+            navigate(`/loans/${loanId}`);
+          }}
+        />
+      )}
+
+      <AlertDialog open={rejectOpen} onOpenChange={setRejectOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reject this application?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The applicant will be marked as rejected. Reason is shown on the application record.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-2">
+            <Label className="text-xs">Reason</Label>
+            <Textarea rows={3} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="e.g. insufficient KYC, repayment capacity concerns" />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setRejectReason("")}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleReject}>Reject</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
