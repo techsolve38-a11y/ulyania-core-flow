@@ -239,7 +239,22 @@ export default function LoanDetail() {
 
   const handlePrint = () => window.print();
 
-  const canModify = currentUser && (currentUser.role === "admin" || currentUser.role === "back_office");
+  // Bootstrap fallback: users without an assigned role can act (matches can_access_clients pattern)
+  const canModify = !!currentUser && (
+    currentUser.role === "admin" ||
+    currentUser.role === "back_office" ||
+    currentUser.role === "user"
+  );
+
+  // Build a weekly repayment schedule from disbursement (or today for un-disbursed apps)
+  const weeks = loan.duration_weeks ?? 4;
+  const installment = weeks > 0 ? loan.total_due / weeks : loan.total_due;
+  const scheduleStart = loan.disbursed_at ? new Date(loan.disbursed_at) : new Date();
+  const schedule = Array.from({ length: weeks }, (_, i) => {
+    const d = new Date(scheduleStart);
+    d.setDate(d.getDate() + (i + 1) * 7);
+    return { week: i + 1, date: d, amount: installment };
+  });
 
   const handleApprove = async () => {
     if (!loan) return;
