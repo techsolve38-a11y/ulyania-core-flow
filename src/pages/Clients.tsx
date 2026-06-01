@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Filter, Plus, Users, Loader2 } from "lucide-react";
+import { Search, Filter, Plus, Users, Loader2, UserCheck } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ClientCard } from "@/components/clients/ClientCard";
@@ -13,13 +13,24 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 type ClientStatus = "new" | "active" | "trusted" | "loyal" | "delinquent" | "blocked";
+
+interface OfficerOption {
+  id: string;
+  name: string;
+  role: string;
+}
 
 export default function Clients() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [officerFilter, setOfficerFilter] = useState("all");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [officers, setOfficers] = useState<OfficerOption[]>([]);
+  const { user } = useCurrentUser();
+  const canManage = user?.role === "admin" || user?.role === "back_office";
 
   const { data: clients, isLoading, refetch } = useQuery({
     queryKey: ["clients"],
@@ -34,6 +45,24 @@ export default function Clients() {
     },
   });
 
+  useEffect(() => {
+    if (!canManage) return;
+    (async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke("manage-users", {
+          body: { action: "list" },
+        });
+        if (error) throw error;
+        setOfficers((data?.users || []).filter((u: OfficerOption) => u.role === "field_officer"));
+      } catch (err) {
+        console.error("Failed to load officers", err);
+      }
+    })();
+  }, [canManage]);
+
+  const officerNameById = (id: string | null | undefined) =>
+    id ? officers.find((o) => o.id === id)?.name || "Unknown" : null;
+
   const filteredClients = clients?.filter((client) => {
     const matchesSearch =
       client.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -41,7 +70,12 @@ export default function Clients() {
       client.phone.includes(searchQuery);
     const matchesStatus =
       statusFilter === "all" || client.status === statusFilter;
-    return matchesSearch && matchesStatus;
+    const matchesOfficer =
+      officerFilter === "all" ||
+      (officerFilter === "unassigned"
+        ? !client.assigned_officer_id
+        : client.assigned_officer_id === officerFilter);
+    return matchesSearch && matchesStatus && matchesOfficer;
   });
 
   return (
@@ -86,6 +120,23 @@ export default function Clients() {
             <SelectItem value="blocked">Blocked</SelectItem>
           </SelectContent>
         </Select>
+        {canManage && (
+          <Select value={officerFilter} onValueChange={setOfficerFilter}>
+            <SelectTrigger className="w-full sm:w-[200px]">
+              <UserCheck className="w-4 h-4 mr-2" />
+              <SelectValue placeholder="Filter by officer" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Officers</SelectItem>
+              <SelectItem value="unassigned">Unassigned</SelectItem>
+              {officers.map((o) => (
+                <SelectItem key={o.id} value={o.id}>
+                  {o.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
 
       {/* Client grid */}
@@ -106,6 +157,7 @@ export default function Clients() {
                 status: client.status as ClientStatus,
                 activeLoans: 0,
                 totalLoans: 0,
+                officerName: officerNameById((client as any).assigned_officer_id),
               }}
             />
           ))}
@@ -119,11 +171,11 @@ export default function Clients() {
             No clients found
           </h3>
           <p className="text-sm text-muted-foreground mb-4">
-            {searchQuery || statusFilter !== "all"
+            {searchQuery || statusFilter !== "all" || officerFilter !== "all"
               ? "Try adjusting your search or filter criteria"
               : "Start by registering your first client"}
           </p>
-          {!searchQuery && statusFilter === "all" && (
+          {!searchQuery && statusFilter === "all" && officerFilter === "all" && (
             <Button onClick={() => setAddDialogOpen(true)}>
               <Plus className="w-4 h-4 mr-2" />
               Register Client

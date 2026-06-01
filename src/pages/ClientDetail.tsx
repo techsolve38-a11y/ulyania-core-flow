@@ -1,13 +1,18 @@
+import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, User, Phone, MapPin, CreditCard, Calendar, Mail, FileText, Edit, TrendingUp, Loader2, Printer, Send, HandCoins } from "lucide-react";
+import { ArrowLeft, User, Phone, MapPin, CreditCard, Calendar, Mail, FileText, Edit, TrendingUp, Loader2, Printer, Send, HandCoins, UserCheck } from "lucide-react";
 import { RecordCashCollectionDialog } from "@/components/collections/RecordCashCollectionDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ClientStatusBadge } from "@/components/clients/ClientStatusBadge";
 import { LoanStatusBadge } from "@/components/loans/LoanStatusBadge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+
+interface OfficerOption { id: string; name: string; role: string; }
 
 export default function ClientDetail() {
   const { id } = useParams<{ id: string }>();

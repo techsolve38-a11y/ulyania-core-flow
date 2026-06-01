@@ -1,4 +1,4 @@
-import { Phone, MapPin, CreditCard, ChevronRight } from "lucide-react";
+import { Phone, MapPin, CreditCard, ChevronRight, UserCheck } from "lucide-react";
 import { ClientStatusBadge } from "./ClientStatusBadge";
 import { Link } from "react-router-dom";
 
@@ -11,6 +11,7 @@ interface ClientCardProps {
     status: "new" | "active" | "trusted" | "loyal" | "delinquent" | "blocked";
     activeLoans: number;
     totalLoans: number;
+    officerName?: string | null;
   };
 }
 
@@ -27,7 +28,7 @@ export function ClientCard({ client }: ClientCardProps) {
         </div>
         <ClientStatusBadge status={client.status} />
       </div>
-      
+
       <div className="space-y-2 text-sm text-muted-foreground">
         <div className="flex items-center gap-2">
           <Phone className="w-4 h-4" />
@@ -42,6 +43,10 @@ export function ClientCard({ client }: ClientCardProps) {
           <span>
             {client.activeLoans} active / {client.totalLoans} total loans
           </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <UserCheck className="w-4 h-4" />
+          <span>Officer: {client.officerName || "Unassigned"}</span>
         </div>
       </div>
 
