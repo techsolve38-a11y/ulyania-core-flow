@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, Filter, CreditCard } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { LoanCard } from "@/components/loans/LoanCard";
