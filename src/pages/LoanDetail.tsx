@@ -461,41 +461,77 @@ export default function LoanDetail() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              {payOpen ? (
-                <div className="space-y-2">
-                  <input
-                    type="number"
-                    placeholder="Amount (KES)"
-                    value={payAmount}
-                    onChange={(e) => setPayAmount(e.target.value)}
-                    className="w-full px-3 py-2 rounded-md border border-input bg-background text-sm"
-                    autoFocus
-                  />
-                  <div className="flex gap-2">
-                    <Button className="flex-1" onClick={handleRecordPayment}>
-                      Continue
+              {/* Application lifecycle actions */}
+              {loan.source === "application" && loan.status === "applied" && (
+                canModify ? (
+                  <>
+                    <Button className="w-full" onClick={handleApprove} disabled={acting}>
+                      <CheckCircle className="w-4 h-4 mr-2" />
+                      Approve Application
                     </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setPayOpen(false);
-                        setPayAmount("");
-                      }}
-                    >
-                      Cancel
+                    <Button className="w-full" variant="destructive" onClick={() => setRejectOpen(true)} disabled={acting}>
+                      <XCircle className="w-4 h-4 mr-2" />
+                      Reject Application
                     </Button>
-                  </div>
-                </div>
-              ) : (
-                <Button
-                  className="w-full"
-                  onClick={() => setPayOpen(true)}
-                  disabled={loan.source !== "loan"}
-                >
-                  <DollarSign className="w-4 h-4 mr-2" />
-                  Record Payment
-                </Button>
+                  </>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Awaiting back-office approval.</p>
+                )
               )}
+              {loan.source === "application" && loan.status === "approved" && (
+                canModify ? (
+                  <Button className="w-full" onClick={() => setDisburseOpen(true)} disabled={acting}>
+                    <Banknote className="w-4 h-4 mr-2" />
+                    Disburse Loan
+                  </Button>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Approved — awaiting back-office disbursement.</p>
+                )
+              )}
+              {loan.source === "application" && loan.status === "rejected" && (
+                <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
+                  <p className="font-medium text-destructive">Application rejected</p>
+                  {loan.rejection_reason && (
+                    <p className="text-xs text-muted-foreground mt-1">{loan.rejection_reason}</p>
+                  )}
+                </div>
+              )}
+
+              {/* Live loan: payments */}
+              {loan.source === "loan" && (
+                payOpen ? (
+                  <div className="space-y-2">
+                    <input
+                      type="number"
+                      placeholder="Amount (KES)"
+                      value={payAmount}
+                      onChange={(e) => setPayAmount(e.target.value)}
+                      className="w-full px-3 py-2 rounded-md border border-input bg-background text-sm"
+                      autoFocus
+                    />
+                    <div className="flex gap-2">
+                      <Button className="flex-1" onClick={handleRecordPayment}>
+                        Continue
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setPayOpen(false);
+                          setPayAmount("");
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button className="w-full" onClick={() => setPayOpen(true)}>
+                    <DollarSign className="w-4 h-4 mr-2" />
+                    Record Payment
+                  </Button>
+                )
+              )}
+
               <Button className="w-full" variant="outline" onClick={handleSendReminder}>
                 <Send className="w-4 h-4 mr-2" />
                 Send Reminder
@@ -504,12 +540,8 @@ export default function LoanDetail() {
                 <Printer className="w-4 h-4 mr-2" />
                 Print Statement
               </Button>
-              {loan.source !== "loan" && (
-                <p className="text-xs text-muted-foreground pt-1">
-                  Payments can be recorded once the loan is disbursed.
-                </p>
-              )}
             </CardContent>
+
           </Card>
         </div>
       </div>
