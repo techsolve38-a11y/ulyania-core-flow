@@ -12,6 +12,7 @@ interface Props {
     id: string;
     client_id: string | null;
     client_code: string | null;
+    loan_type?: string | null;
     principal: number;
     interest_amount: number;
     processing_fee: number;
