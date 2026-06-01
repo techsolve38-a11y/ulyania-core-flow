@@ -134,6 +134,22 @@ export default function LoanDetail() {
     enabled: !!id,
   });
 
+  // Live updates: refetch when this loan row changes (e.g. overdue penalty applied)
+  useEffect(() => {
+    if (!id) return;
+    const channel = supabase
+      .channel(`loan-detail-${id}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "loans", filter: `id=eq.${id}` },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ["loan-detail", id] });
+        }
+      )
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [id, queryClient]);
+
   const { data: client } = useQuery({
     queryKey: ["loan-client", loan?.client_id],
     queryFn: async () => {
