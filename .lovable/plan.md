@@ -1,73 +1,59 @@
 
-# Get the loan management system production-ready today
+# Non-functional UI audit
 
-## Phase 1 — Reset the database
+I went through every page and shared layout component. Here is what is currently dead (renders but does nothing real) and what I propose to do about each one.
 
-Wipe all operational and user data so we start clean.
+## Pages that are entirely or mostly fake
 
-- Delete every row from: `transactions`, `expenses`, `loan_applications`, `clients`, `profiles`, `user_roles`.
-- Delete every auth user via the `manage-users` edge function (admin loop) so no orphan auth records remain.
-- Reset the `client_code_seq` sequence so the first new client is `C-2026-0001`.
-- After the wipe, the `manage-users` bootstrap path will let you re-create `techsolve38@gmail.com` as the first admin on next login attempt.
+### 1. `LoanDetail.tsx` — **fully mocked**
+- Reads from a hardcoded `mockLoans` object (only 3 fake IDs: `L-2024-0156/0157/0158`).
+- Real loans (from the `loans` / `loan_applications` tables) all resolve to "Loan Not Found".
+- Buttons in the right sidebar do nothing: **Record Payment**, **Send Reminder**, **Print Statement**, **View Client Profile** (link only works for mock client IDs).
+- **Fix:** rewrite to fetch the loan by `id` from `loans` (fallback to `loan_applications`), render real data, and wire the action buttons (Record Payment → opens posting dialog against this loan; Send Reminder → SMS edge function; Print Statement → window.print of a statement view).
 
-## Phase 2 — Schema additions for auto-matching
+### 2. `Reports.tsx` — **fully fake**
+- The report cards (Portfolio Summary, PAR, Collections, Officer Performance, etc.) are static; the **Export** buttons have no `onClick`.
+- The "Recent Audit Log" list is hardcoded sample text.
+- **View full audit log →** button has no handler.
+- **Fix:** either (a) hide the page behind a "Coming soon" state until report generation exists, or (b) wire each Export to a real query + CSV download and replace the audit log with rows from a real `audit_log` table. Recommend (a) for today, (b) as follow-up.
 
-Add the columns and tables the matching engine needs. No data backfill required since the DB is empty.
+## Specific dead buttons inside otherwise-working pages
 
-- `clients`: add `mpesa_phone text` (optional, normalized) and an index on `phone`/`mpesa_phone` for fast lookup.
-- `transactions`: add
-  - `client_id uuid` (nullable) — matched client
-  - `loan_id uuid` (nullable) — matched loan
-  - `match_status text` default `'unmatched'` — one of `unmatched | auto_matched | manual_matched | suspense | posted`
-  - `match_confidence numeric` (0–1)
-  - `match_reason text` — short explanation ("phone +254… matched C-2026-0007")
-  - `allocation jsonb` — `{ penalty, interest, principal }` once posted
-  - `posted_at timestamptz`, `posted_by uuid`
-- New `loans` table (the active loan ledger, separate from `loan_applications`):
-  - `id`, `client_id`, `loan_application_id`, `principal`, `interest_amount`, `processing_fee`, `total_due`, `outstanding_principal`, `outstanding_interest`, `outstanding_penalty`, `disbursed_at`, `due_date`, `status` (`active|overdue|closed|written_off|restructured`).
-- New `suspense_entries` table — view layer over transactions in `match_status = 'suspense'` with admin notes and suggested matches.
-- RLS + GRANTs on every new table (back_office + admin write, all authenticated read).
+### 3. `ClientDetail.tsx`
+- **Edit Client** (top right) — no handler.
+- Sidebar Quick Actions: **Create New Loan**, **Send SMS**, **Print Statement** — no handlers.
+- **Fix:** wire Edit Client to an edit dialog (reuse AddClientDialog in edit mode); Create New Loan → navigate to `/applications?clientId=…`; Send SMS → SMS dialog; Print Statement → print view. Drop any we don't want to ship today.
 
-## Phase 3 — Matching engine (shared library)
+### 4. `Header.tsx`
+- The **Bell** notification button has no handler and the red dot is decorative.
+- The "Live" pill is also decorative.
+- **Fix:** either hide the bell until notifications exist, or have it open an empty "No notifications" popover.
 
-A single Deno module `supabase/functions/_shared/matcher.ts` used by both the import function and the scheduled sweep.
+### 5. `Sidebar.tsx` — bottom user card
+- Hardcoded **"James Mwangi — Field Officer"** with initials "JM" regardless of who is logged in.
+- The little **Bell** icon inside the card is also a no-op.
+- **Fix:** read the signed-in user from `supabase.auth` + `profiles` + `user_roles`, render real name/role/initials, and remove the dead bell (or merge with header notifications).
 
-Matching pipeline for one credit transaction:
-1. **Normalize description**: uppercase, strip punctuation, extract phone numbers (`+254…`, `07…`, `01…`) and candidate name tokens.
-2. **Phone match**: look up `clients` where normalized `phone` or `mpesa_phone` equals the extracted phone. Confidence `0.95`.
-3. **Name match**: if no phone hit, fuzzy match (trigram / Levenshtein ≤ 2 on full name tokens) against active-loan clients. Confidence `0.7` when one strong hit, `0.4` when multiple candidates.
-4. **Resolve loan**: from matched client, pick the single active/overdue loan; if multiple, pick oldest overdue, else lowest confidence and send to suspense.
-5. **Allocate** outstanding amount strictly Penalty → Interest → Principal, capping at each bucket's outstanding, carrying the remainder forward. Result stored in `allocation` jsonb but **not yet applied** to loan balances — admin posts.
-6. **Status routing**:
-   - confidence ≥ 0.9 → `auto_matched` (visible in a "to confirm" list)
-   - 0.5 ≤ confidence < 0.9 → `suspense` with top 3 suggestions
-   - < 0.5 or no candidates → `suspense` no-suggestion
-7. **Debit transactions** (disbursements/expenses) are skipped by the matcher.
+### 6. `Loans.tsx`
+- The page itself works, but `LoanCard` links to `/loans/:id` which lands on the mocked LoanDetail (see #1).
+- The data source is `loan_applications`, not the new `loans` ledger table — so disbursed loans don't show outstanding/paid figures (`paidAmount` is hardcoded to 0).
+- **Fix:** switch the query to join `loans` for active records and compute real progress.
 
-## Phase 4 — Auto-marking triggers
+## Smaller / cosmetic-only items
 
-- **On import**: extend `import-transactions` to call the matcher for each inserted credit row before returning. Stats returned: total, auto, suspense.
-- **Scheduled sweep**: new edge function `automatch-sweep`. Scheduled every 10 minutes via `pg_cron` + `pg_net` (insert tool, not migration, because URL+anon key are project-specific). Processes any `transactions` row with `match_status = 'unmatched'` (covers manual entries and re-tries after a new client is registered).
+- **Header search bar** (`Header.tsx`) — visible on desktop, accepts typing, does nothing. Either wire it to a global search or hide it for now.
+- **Ledger.tsx** "Date range" and "Entry type" selects appear functional in markup — I haven't deep-audited filtering logic yet; flag for later verification.
+- **MobileNav** "More" tab routes to `/settings` but doesn't open a true "more" menu (no Ledger / Suspense / Reports access on mobile). Worth adding a proper drawer.
 
-## Phase 5 — UI for review & posting
+## Proposed scope for this pass
 
-- **Suspense queue page** (`/suspense` or tab inside Ledger): list of `suspense` transactions with date, amount, raw description, top 3 suggested clients, "Match to client…" picker, and "Post" button.
-- **Allocation override**: on post, show pre-filled P/I/P split with editable inputs; on save, update `allocation`, write debit-side entries against the loan's outstanding buckets, mark transaction `posted`, close loan if outstanding hits zero.
-- **Auto-matched confirmation banner** on Ledger: "12 transactions auto-matched — review & post" linking into the queue.
+To keep this tight, I suggest we fix in this order, stopping wherever you say:
 
-## Phase 6 — Sanity checks before handing it over
+1. **Sidebar user card** — show the real logged-in user (quick win, fixes the same "James Mwangi" bug from earlier).
+2. **LoanDetail rewrite** — real data + working Record Payment / Send Reminder / Print Statement.
+3. **ClientDetail action buttons** — Edit Client, Create New Loan, Send SMS, Print Statement.
+4. **Reports page** — replace fake export buttons with either a "Coming soon" empty state or a working CSV export for Portfolio Summary as a starting point.
+5. **Header bell + search** — hide or wire up.
+6. **MobileNav "More"** — open a drawer with the missing routes.
 
-- Import a small synthetic M-Pesa CSV → confirm phone matches resolve, name fuzzy works, unknowns go to suspense.
-- Manually insert one ledger row via UI → confirm sweep picks it up within 10 min (verifiable by running the function directly).
-- Post one allocation → confirm loan outstanding decrements correctly across all three buckets and closes when fully repaid.
-
-## Technical notes
-
-- The matcher is pure and synchronous-ish (one DB read for candidates, one write) — fine to run inline during import for batches up to a few hundred rows.
-- Fuzzy name matching: use Postgres `pg_trgm` extension (enable in migration) and `similarity()` for cheap server-side scoring rather than shipping a JS fuzzy lib.
-- All matcher decisions are recorded in `match_reason` so we can audit why a transaction landed in suspense.
-- "Automark" never edits ledger balances on its own — it stages the allocation; an admin/back_office click is required to actually post. This preserves the financial-integrity rule that AI cannot post ledger entries autonomously.
-
-## What I'll need from you after Phase 1
-
-Once the wipe runs and the schema migration is approved, I'll need you to log in once with `techsolve38@gmail.com` so the bootstrap re-creates your admin role. Everything after that I can drive from the migration + code changes.
+Tell me which of 1–6 you want included and I'll build them.
