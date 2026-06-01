@@ -31,7 +31,12 @@ function isoDate(d: Date) {
 export function DisburseLoanDialog({ application, open, onOpenChange, onDisbursed }: Props) {
   const today = new Date();
   const defaultDue = new Date(today);
-  defaultDue.setDate(defaultDue.getDate() + (application.duration_weeks || 4) * 7);
+  if (application.loan_type === "salary") {
+    // Salary loans: due on the 2nd of next month
+    defaultDue.setMonth(defaultDue.getMonth() + 1, 2);
+  } else {
+    defaultDue.setDate(defaultDue.getDate() + (application.duration_weeks || 4) * 7);
+  }
 
   const [disbursedAt, setDisbursedAt] = useState(isoDate(today));
   const [dueDate, setDueDate] = useState(isoDate(defaultDue));
