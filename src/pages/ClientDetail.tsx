@@ -1,19 +1,28 @@
+import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, User, Phone, MapPin, CreditCard, Calendar, Mail, FileText, Edit, TrendingUp, Loader2, Printer, Send, HandCoins } from "lucide-react";
+import { ArrowLeft, User, Phone, MapPin, CreditCard, Calendar, Mail, FileText, Edit, TrendingUp, Loader2, Printer, Send, HandCoins, UserCheck } from "lucide-react";
 import { RecordCashCollectionDialog } from "@/components/collections/RecordCashCollectionDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ClientStatusBadge } from "@/components/clients/ClientStatusBadge";
 import { LoanStatusBadge } from "@/components/loans/LoanStatusBadge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+
+interface OfficerOption { id: string; name: string; role: string; }
 
 export default function ClientDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useCurrentUser();
+  const canAssign = user?.role === "admin" || user?.role === "back_office";
+  const [officers, setOfficers] = useState<OfficerOption[]>([]);
+  const [reassigning, setReassigning] = useState(false);
 
-  const { data: client, isLoading } = useQuery({
+  const { data: client, isLoading, refetch: refetchClient } = useQuery({
     queryKey: ["client", id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -40,6 +49,36 @@ export default function ClientDetail() {
     },
     enabled: !!client?.id,
   });
+
+  
+
+  useEffect(() => {
+    if (!canAssign) return;
+    (async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke("manage-users", { body: { action: "list" } });
+        if (error) throw error;
+        setOfficers((data?.users || []).filter((u: OfficerOption) => u.role === "field_officer"));
+      } catch (e) { console.error(e); }
+    })();
+  }, [canAssign]);
+
+  const reassign = async (officerId: string) => {
+    if (!client) return;
+    setReassigning(true);
+    try {
+      const newId = officerId === "__none__" ? null : officerId;
+      const { error } = await supabase.from("clients").update({ assigned_officer_id: newId }).eq("id", client.id);
+      if (error) throw error;
+      toast.success(newId ? "Officer assigned" : "Officer unassigned");
+      await refetchClient();
+    } catch (e: any) {
+      toast.error(e.message || "Failed to update officer");
+    } finally {
+      setReassigning(false);
+    }
+  };
+
 
   if (isLoading) {
     return (
@@ -240,6 +279,39 @@ export default function ClientDetail() {
               </div>
             </CardContent>
           </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <UserCheck className="w-5 h-5" />
+                Assigned Officer
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-sm">
+                {officers.find((o) => o.id === (client as any).assigned_officer_id)?.name ||
+                  (canAssign ? "Unassigned" : "Not assigned")}
+              </p>
+              {canAssign && (
+                <Select
+                  value={(client as any).assigned_officer_id || "__none__"}
+                  onValueChange={reassign}
+                  disabled={reassigning}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Assign officer" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Unassigned</SelectItem>
+                    {officers.map((o) => (
+                      <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </CardContent>
+          </Card>
+
 
           <Card>
             <CardHeader>

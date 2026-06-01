@@ -16,6 +16,7 @@ export type Database = {
     Tables: {
       clients: {
         Row: {
+          assigned_officer_id: string | null
           client_code: string
           created_at: string
           created_by: string | null
@@ -31,6 +32,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          assigned_officer_id?: string | null
           client_code: string
           created_at?: string
           created_by?: string | null
@@ -46,6 +48,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          assigned_officer_id?: string | null
           client_code?: string
           created_at?: string
           created_by?: string | null
@@ -412,6 +415,10 @@ export type Database = {
         Returns: boolean
       }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
+      is_assigned_officer: {
+        Args: { _client_id: string; _user_id: string }
+        Returns: boolean
+      }
       match_clients_by_name: {
         Args: { _limit?: number; _query: string }
         Returns: {
