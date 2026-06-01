@@ -114,6 +114,7 @@ export function UsersDialog({ open, onOpenChange, users, onUsersChanged }: Users
       case "admin": return "Admin";
       case "back_office": return "Back Office";
       case "field_officer": return "Field Officer";
+      case "user": return "Client";
       default: return role;
     }
   };
