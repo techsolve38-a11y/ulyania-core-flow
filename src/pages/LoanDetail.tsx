@@ -79,6 +79,8 @@ async function fetchLoan(id: string): Promise<LoanView | null> {
       disbursed_at: loan.disbursed_at,
       due_date: loan.due_date,
       created_at: loan.created_at,
+      duration_weeks: null,
+      rejection_reason: null,
       source: "loan",
     };
   }
