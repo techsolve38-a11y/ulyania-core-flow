@@ -621,6 +621,7 @@ export default function LoanDetail() {
             id: loan.id,
             client_id: loan.client_id,
             client_code: loan.client_code,
+            loan_type: loan.loan_type,
             principal: loan.principal,
             interest_amount: loan.interest_amount,
             processing_fee: loan.processing_fee,
