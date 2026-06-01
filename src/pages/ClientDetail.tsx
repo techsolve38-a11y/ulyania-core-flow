@@ -17,6 +17,10 @@ interface OfficerOption { id: string; name: string; role: string; }
 export default function ClientDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useCurrentUser();
+  const canAssign = user?.role === "admin" || user?.role === "back_office";
+  const [officers, setOfficers] = useState<OfficerOption[]>([]);
+  const [reassigning, setReassigning] = useState(false);
 
   const { data: client, isLoading } = useQuery({
     queryKey: ["client", id],
