@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   User,
-  Calendar,
   CreditCard,
   Clock,
   Phone,
@@ -14,12 +13,23 @@ import {
   Loader2,
   Printer,
   Send,
+  CheckCircle,
+  XCircle,
+  Banknote,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoanStatusBadge } from "@/components/loans/LoanStatusBadge";
 import { Progress } from "@/components/ui/progress";
 import { PostTransactionDialog } from "@/components/suspense/PostTransactionDialog";
+import { DisburseLoanDialog } from "@/components/loans/DisburseLoanDialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
