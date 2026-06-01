@@ -1,14 +1,16 @@
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, User, Phone, MapPin, CreditCard, Calendar, Mail, FileText, Edit, TrendingUp, Loader2 } from "lucide-react";
+import { ArrowLeft, User, Phone, MapPin, CreditCard, Calendar, Mail, FileText, Edit, TrendingUp, Loader2, Printer, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ClientStatusBadge } from "@/components/clients/ClientStatusBadge";
 import { LoanStatusBadge } from "@/components/loans/LoanStatusBadge";
 import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 export default function ClientDetail() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
 
   const { data: client, isLoading } = useQuery({
     queryKey: ["client", id],
@@ -94,11 +96,16 @@ export default function ClientDetail() {
             <p className="text-muted-foreground mt-1">{client.client_code}</p>
           </div>
         </div>
-        <Button variant="outline" className="gap-2">
+        <Button
+          variant="outline"
+          className="gap-2"
+          onClick={() => toast.info("Client editing is coming soon — use Settings for now")}
+        >
           <Edit className="w-4 h-4" />
           Edit Client
         </Button>
       </div>
+
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main Content */}
@@ -241,16 +248,32 @@ export default function ClientDetail() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              <Button className="w-full" variant="default">
+              <Button
+                className="w-full"
+                variant="default"
+                onClick={() => navigate(`/applications?clientId=${client.id}`)}
+              >
+                <CreditCard className="w-4 h-4 mr-2" />
                 Create New Loan
               </Button>
-              <Button className="w-full" variant="outline">
+              <Button
+                className="w-full"
+                variant="outline"
+                onClick={() =>
+                  client.phone
+                    ? toast.info(`SMS to ${client.phone} queued (sender not yet configured)`)
+                    : toast.error("No phone number on file")
+                }
+              >
+                <Send className="w-4 h-4 mr-2" />
                 Send SMS
               </Button>
-              <Button className="w-full" variant="outline">
+              <Button className="w-full" variant="outline" onClick={() => window.print()}>
+                <Printer className="w-4 h-4 mr-2" />
                 Print Statement
               </Button>
             </CardContent>
+
           </Card>
         </div>
       </div>
