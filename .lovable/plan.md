@@ -1,49 +1,37 @@
+# Make Ulyania installable on mobile (manifest-only PWA)
 
-## Goal
-Let admins/back office assign each client to a specific field officer, and scope what field officers see to only their assigned clients (and the loans/applications tied to them).
+Add the minimum needed for iPhone and Android users to install the app to their home screen — no service worker, no offline cache, no preview-breaking complications.
 
-## Database
-New migration:
-- Add `assigned_officer_id uuid` to `public.clients` (nullable, no FK to auth.users per project rules).
-- Index on `clients(assigned_officer_id)`.
-- New security-definer helper `public.is_assigned_officer(_user_id uuid, _client_id uuid)` returning boolean.
-- Update RLS on `clients`:
-  - SELECT: admin/back_office see all; field_officer sees only rows where `assigned_officer_id = auth.uid()`.
-  - UPDATE: admin/back_office only (field officers cannot reassign themselves).
-- Update RLS on `loans` and `loan_applications` SELECT: admin/back_office see all; field_officer sees only rows whose `client_id` belongs to a client assigned to them (via helper).
-- Leave ledger/transactions RLS unchanged (field officers already blocked from ledgers per Core rules).
+## What changes
 
-## Backend / Edge functions
-No edge function changes required. `manage-users` already lists users — we'll reuse it to populate the field-officer dropdown.
+1. **`public/manifest.webmanifest`** (new)
+   - `name`: "Ulyania Investments"
+   - `short_name`: "Ulyania"
+   - `start_url`: "/"
+   - `display`: "standalone"
+   - `background_color` + `theme_color`: deep blue from the design system
+   - `icons`: 192x192 and 512x512 (maskable + any)
 
-## Frontend
+2. **`public/icon-192.png`, `public/icon-512.png`, `public/apple-touch-icon.png`** (new)
+   - Generate Ulyania brand icons (deep blue background, white "U" / building mark consistent with the existing Sidebar/Header logo)
 
-1. **AddClientDialog** (`src/components/clients/AddClientDialog.tsx`)
-   - Add an "Assigned Field Officer" select (loads field officers via `manage-users`), visible to admin/back_office only.
-   - Save `assigned_officer_id` on insert.
-
-2. **ClientDetail** (`src/pages/ClientDetail.tsx`)
-   - Show the assigned officer.
-   - For admin/back_office: inline "Reassign" select that updates `assigned_officer_id`.
-
-3. **Clients list** (`src/pages/Clients.tsx`)
-   - Show assigned officer name on each `ClientCard`.
-   - Admin/back_office: add a filter dropdown "Officer: All / <name> / Unassigned".
-   - Field officers automatically see only their clients via RLS — no client-side filter needed.
-
-4. **ClientCard** (`src/components/clients/ClientCard.tsx`)
-   - Small "Officer: <name>" line under client meta.
-
-5. **useCurrentUser** — already exposes role; reuse to gate the assign UI.
+3. **`index.html`** (edit)
+   - Add `<link rel="manifest" href="/manifest.webmanifest">`
+   - Add `<meta name="theme-color" content="...">`
+   - Add `<link rel="apple-touch-icon" href="/apple-touch-icon.png">`
+   - Add `<meta name="apple-mobile-web-app-capable" content="yes">`
+   - Add `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">`
+   - Update `<title>` and description to Ulyania-specific copy
 
 ## Out of scope
-- Bulk reassignment tool (can add later if needed).
-- Notifying officers by SMS on assignment (can wire into existing SMS system later).
-- Reassigning historical loans — visibility follows the client's current officer, which is the simplest model.
 
-## Files touched
-- `supabase/migrations/<new>.sql` (schema + RLS + helper)
-- `src/components/clients/AddClientDialog.tsx`
-- `src/components/clients/ClientCard.tsx`
-- `src/pages/Clients.tsx`
-- `src/pages/ClientDetail.tsx`
+- No `vite-plugin-pwa`, no service worker, no offline cache (avoids preview/stale-cache issues)
+- No install prompt UI (browsers show their own "Add to Home Screen" affordance)
+- No native Capacitor wrapping (separate effort if you later want App Store / Play Store)
+
+## How users install after this ships
+
+- **iPhone (Safari)**: Share → Add to Home Screen
+- **Android (Chrome)**: Menu → Install app / Add to Home Screen
+
+The installed app launches full-screen without browser chrome and uses the Ulyania icon.
