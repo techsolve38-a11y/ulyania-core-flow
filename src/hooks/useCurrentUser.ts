@@ -44,7 +44,7 @@ export function useCurrentUser() {
         .join("")
         .toUpperCase()
         .slice(0, 2);
-      const role = roles?.[0]?.role || "user";
+      const role = roles?.[0]?.role ?? null;
 
       if (active) {
         setUser({
@@ -52,8 +52,8 @@ export function useCurrentUser() {
           name,
           email: authUser.email || "",
           initials,
-          role,
-          roleLabel: roleLabels[role] || role,
+          role: role ?? "",
+          roleLabel: role ? (roleLabels[role] || role) : "No role assigned",
         });
         setLoading(false);
       }
