@@ -22,7 +22,7 @@ export default function ClientDetail() {
   const [officers, setOfficers] = useState<OfficerOption[]>([]);
   const [reassigning, setReassigning] = useState(false);
 
-  const { data: client, isLoading } = useQuery({
+  const { data: client, isLoading, refetch: refetchClient } = useQuery({
     queryKey: ["client", id],
     queryFn: async () => {
       const { data, error } = await supabase
