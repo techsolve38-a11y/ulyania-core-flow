@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { matchTransaction, applyMatchResult } from '../_shared/matcher.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -126,24 +127,39 @@ Deno.serve(async (req) => {
     // Insert in batches of 500
     const batchSize = 500;
     let totalInserted = 0;
+    let autoMatched = 0;
+    let toSuspense = 0;
     const errors: string[] = [];
 
     for (let i = 0; i < records.length; i += batchSize) {
       const batch = records.slice(i, i + batchSize);
-      const { error } = await supabase.from('transactions').insert(batch);
-      
+      const { data: inserted, error } = await supabase
+        .from('transactions')
+        .insert(batch)
+        .select('id, description, credit, debit');
+
       if (error) {
         errors.push(`Batch ${Math.floor(i / batchSize) + 1}: ${error.message}`);
-      } else {
-        totalInserted += batch.length;
+        continue;
+      }
+      totalInserted += inserted?.length || 0;
+
+      for (const tx of inserted || []) {
+        const result = await matchTransaction(supabase, tx);
+        if (!result) continue;
+        await applyMatchResult(supabase, tx.id, result);
+        if (result.match_status === 'auto_matched') autoMatched++;
+        else toSuspense++;
       }
     }
 
     return new Response(
-      JSON.stringify({ 
-        success: true, 
+      JSON.stringify({
+        success: true,
         totalParsed: transactions.length,
         totalInserted,
+        autoMatched,
+        toSuspense,
         errors: errors.length > 0 ? errors : undefined
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
