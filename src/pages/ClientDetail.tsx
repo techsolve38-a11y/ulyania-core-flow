@@ -248,16 +248,32 @@ export default function ClientDetail() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              <Button className="w-full" variant="default">
+              <Button
+                className="w-full"
+                variant="default"
+                onClick={() => navigate(`/applications?clientId=${client.id}`)}
+              >
+                <CreditCard className="w-4 h-4 mr-2" />
                 Create New Loan
               </Button>
-              <Button className="w-full" variant="outline">
+              <Button
+                className="w-full"
+                variant="outline"
+                onClick={() =>
+                  client.phone
+                    ? toast.info(`SMS to ${client.phone} queued (sender not yet configured)`)
+                    : toast.error("No phone number on file")
+                }
+              >
+                <Send className="w-4 h-4 mr-2" />
                 Send SMS
               </Button>
-              <Button className="w-full" variant="outline">
+              <Button className="w-full" variant="outline" onClick={() => window.print()}>
+                <Printer className="w-4 h-4 mr-2" />
                 Print Statement
               </Button>
             </CardContent>
+
           </Card>
         </div>
       </div>
