@@ -296,6 +296,9 @@ export type Database = {
           match_status: string
           posted_at: string | null
           posted_by: string | null
+          rejection_reason: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
           running_balance: number
           transaction_date: string
           updated_at: string
@@ -316,6 +319,9 @@ export type Database = {
           match_status?: string
           posted_at?: string | null
           posted_by?: string | null
+          rejection_reason?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           running_balance?: number
           transaction_date: string
           updated_at?: string
@@ -336,6 +342,9 @@ export type Database = {
           match_status?: string
           posted_at?: string | null
           posted_by?: string | null
+          rejection_reason?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           running_balance?: number
           transaction_date?: string
           updated_at?: string
