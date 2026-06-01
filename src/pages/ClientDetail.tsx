@@ -50,6 +50,36 @@ export default function ClientDetail() {
     enabled: !!client?.id,
   });
 
+  const { refetch: refetchClient } = useQuery({ queryKey: ["client", id] }) as any;
+
+  useEffect(() => {
+    if (!canAssign) return;
+    (async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke("manage-users", { body: { action: "list" } });
+        if (error) throw error;
+        setOfficers((data?.users || []).filter((u: OfficerOption) => u.role === "field_officer"));
+      } catch (e) { console.error(e); }
+    })();
+  }, [canAssign]);
+
+  const reassign = async (officerId: string) => {
+    if (!client) return;
+    setReassigning(true);
+    try {
+      const newId = officerId === "__none__" ? null : officerId;
+      const { error } = await supabase.from("clients").update({ assigned_officer_id: newId }).eq("id", client.id);
+      if (error) throw error;
+      toast.success(newId ? "Officer assigned" : "Officer unassigned");
+      await refetchClient();
+    } catch (e: any) {
+      toast.error(e.message || "Failed to update officer");
+    } finally {
+      setReassigning(false);
+    }
+  };
+
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
