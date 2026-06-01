@@ -1,59 +1,58 @@
+# Field Officer "Record Cash Collection" — Pending Approval Flow
 
-# Non-functional UI audit
+Give field officers a restricted form to log cash repayments collected in the field. Each entry creates a **pending** transaction that back-office must review and post before it touches the loan ledger.
 
-I went through every page and shared layout component. Here is what is currently dead (renders but does nothing real) and what I propose to do about each one.
+## Behavior
 
-## Pages that are entirely or mostly fake
+- Field officer opens **"Record Cash Collection"** (new button on their dashboard + on a client's profile + in mobile More drawer).
+- They pick a **client** (search by name/code/phone), optionally pick one of that client's **active loans**, enter **amount**, **collection date** (defaults to now), and a short **note** (e.g. "paid at shop, no receipt").
+- On submit → a row is written to `transactions` with `match_status = 'pending_approval'`, `credit = amount`, `created_by = officer`, `client_id` and `loan_id` pre-filled. **Loan balances are NOT touched yet.**
+- The row appears in **Transaction Review** under a new **"Pending field collections"** tab for back-office.
+- Back-office opens it in the existing `PostTransactionDialog`, confirms/adjusts the P→I→P split, and posts. Only then do `loans` balances update.
+- Back-office can also **reject** with a reason → status flips to `rejected`, officer sees it in their own "My collections" list, balances untouched.
 
-### 1. `LoanDetail.tsx` — **fully mocked**
-- Reads from a hardcoded `mockLoans` object (only 3 fake IDs: `L-2024-0156/0157/0158`).
-- Real loans (from the `loans` / `loan_applications` tables) all resolve to "Loan Not Found".
-- Buttons in the right sidebar do nothing: **Record Payment**, **Send Reminder**, **Print Statement**, **View Client Profile** (link only works for mock client IDs).
-- **Fix:** rewrite to fetch the loan by `id` from `loans` (fallback to `loan_applications`), render real data, and wire the action buttons (Record Payment → opens posting dialog against this loan; Send Reminder → SMS edge function; Print Statement → window.print of a statement view).
+## RBAC
 
-### 2. `Reports.tsx` — **fully fake**
-- The report cards (Portfolio Summary, PAR, Collections, Officer Performance, etc.) are static; the **Export** buttons have no `onClick`.
-- The "Recent Audit Log" list is hardcoded sample text.
-- **View full audit log →** button has no handler.
-- **Fix:** either (a) hide the page behind a "Coming soon" state until report generation exists, or (b) wire each Export to a real query + CSV download and replace the audit log with rows from a real `audit_log` table. Recommend (a) for today, (b) as follow-up.
+- Field officers: can INSERT into `transactions` ONLY when `match_status = 'pending_approval'` AND `created_by = auth.uid()`. Still cannot UPDATE or post.
+- Field officers: can SELECT their own pending/rejected rows so they can see status.
+- Back-office/admin: unchanged — they're the only ones who can move a row out of `pending_approval` via the existing post flow (or to `rejected`).
 
-## Specific dead buttons inside otherwise-working pages
+## Technical changes
 
-### 3. `ClientDetail.tsx`
-- **Edit Client** (top right) — no handler.
-- Sidebar Quick Actions: **Create New Loan**, **Send SMS**, **Print Statement** — no handlers.
-- **Fix:** wire Edit Client to an edit dialog (reuse AddClientDialog in edit mode); Create New Loan → navigate to `/applications?clientId=…`; Send SMS → SMS dialog; Print Statement → print view. Drop any we don't want to ship today.
+### 1. Migration
+- Allow `pending_approval` and `rejected` as valid `match_status` values (currently free text — add a CHECK or just document; no schema change strictly needed since it's `text`).
+- New RLS policy on `transactions`:
+  - `INSERT` for field officers when `match_status = 'pending_approval' AND created_by = auth.uid() AND credit > 0`.
+  - Existing admin/back_office INSERT/UPDATE policies stay.
+- Optional: new column `rejection_reason text` on `transactions`, plus `reviewed_at`, `reviewed_by` for audit.
 
-### 4. `Header.tsx`
-- The **Bell** notification button has no handler and the red dot is decorative.
-- The "Live" pill is also decorative.
-- **Fix:** either hide the bell until notifications exist, or have it open an empty "No notifications" popover.
+### 2. New component `src/components/collections/RecordCashCollectionDialog.tsx`
+- Client picker (reuses pattern from `PostTransactionDialog`).
+- Optional loan picker scoped to that client's active loans.
+- Amount, date, note fields.
+- Inserts the pending transaction.
 
-### 5. `Sidebar.tsx` — bottom user card
-- Hardcoded **"James Mwangi — Field Officer"** with initials "JM" regardless of who is logged in.
-- The little **Bell** icon inside the card is also a no-op.
-- **Fix:** read the signed-in user from `supabase.auth` + `profiles` + `user_roles`, render real name/role/initials, and remove the dead bell (or merge with header notifications).
+### 3. Entry points
+- **Field Officer Dashboard** — primary "Record Cash Collection" CTA.
+- **Client Detail** — replace the existing "Send SMS" toast slot, or add alongside.
+- **MobileNav drawer** — add "Record Collection" link.
 
-### 6. `Loans.tsx`
-- The page itself works, but `LoanCard` links to `/loans/:id` which lands on the mocked LoanDetail (see #1).
-- The data source is `loan_applications`, not the new `loans` ledger table — so disbursed loans don't show outstanding/paid figures (`paidAmount` is hardcoded to 0).
-- **Fix:** switch the query to join `loans` for active records and compute real progress.
+### 4. Transaction Review (`src/pages/Suspense.tsx`)
+- Add a third tab: **"Pending field collections"** filtering `match_status = 'pending_approval'`.
+- Each card shows: officer name, client, amount, date, note.
+- Two actions: **Approve & Post** (opens existing `PostTransactionDialog` pre-filled, dialog updates `match_status` to `posted` on success) and **Reject** (prompt for reason, sets `rejected`).
 
-## Smaller / cosmetic-only items
+### 5. "My collections" mini-page or section
+- New `src/pages/MyCollections.tsx` (field-officer scoped) listing their own submissions with status badges so they know what's been approved/rejected.
+- Linked from field officer dashboard.
 
-- **Header search bar** (`Header.tsx`) — visible on desktop, accepts typing, does nothing. Either wire it to a global search or hide it for now.
-- **Ledger.tsx** "Date range" and "Entry type" selects appear functional in markup — I haven't deep-audited filtering logic yet; flag for later verification.
-- **MobileNav** "More" tab routes to `/settings` but doesn't open a true "more" menu (no Ledger / Suspense / Reports access on mobile). Worth adding a proper drawer.
+### 6. Auto-matcher untouched
+- `automatch-sweep` and `import-transactions` continue to operate only on `unmatched` rows; they ignore `pending_approval` so officer entries don't get double-handled.
 
-## Proposed scope for this pass
+## Out of scope for this pass
 
-To keep this tight, I suggest we fix in this order, stopping wherever you say:
+- SMS receipt to client on approval (separate decision pending).
+- Receipt number generation (separate decision pending).
+- Live M-Pesa Daraja callback (separate decision pending).
 
-1. **Sidebar user card** — show the real logged-in user (quick win, fixes the same "James Mwangi" bug from earlier).
-2. **LoanDetail rewrite** — real data + working Record Payment / Send Reminder / Print Statement.
-3. **ClientDetail action buttons** — Edit Client, Create New Loan, Send SMS, Print Statement.
-4. **Reports page** — replace fake export buttons with either a "Coming soon" empty state or a working CSV export for Portfolio Summary as a starting point.
-5. **Header bell + search** — hide or wire up.
-6. **MobileNav "More"** — open a drawer with the missing routes.
-
-Tell me which of 1–6 you want included and I'll build them.
+Tell me to proceed and I'll build it.

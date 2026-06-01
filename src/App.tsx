@@ -18,6 +18,7 @@ import Reports from "@/pages/Reports";
 import Settings from "@/pages/Settings";
 import ImportData from "@/pages/ImportData";
 import Suspense from "@/pages/Suspense";
+import MyCollections from "@/pages/MyCollections";
 import Auth from "@/pages/Auth";
 import NotFound from "@/pages/NotFound";
 
@@ -42,6 +43,7 @@ const App = () => (
             <Route path="/expenses" element={<Expenses />} />
             <Route path="/ledger" element={<Ledger />} />
             <Route path="/suspense" element={<Suspense />} />
+            <Route path="/my-collections" element={<MyCollections />} />
             <Route path="/reports" element={<Reports />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/import" element={<ImportData />} />
