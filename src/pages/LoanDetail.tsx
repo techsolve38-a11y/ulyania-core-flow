@@ -1,107 +1,141 @@
-import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, User, Calendar, CreditCard, TrendingUp, Clock, Phone, MapPin, FileText, DollarSign } from "lucide-react";
+import { useState } from "react";
+import { useParams, Link, useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  User,
+  Calendar,
+  CreditCard,
+  Clock,
+  Phone,
+  MapPin,
+  FileText,
+  DollarSign,
+  Loader2,
+  Printer,
+  Send,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoanStatusBadge } from "@/components/loans/LoanStatusBadge";
 import { Progress } from "@/components/ui/progress";
+import { PostTransactionDialog } from "@/components/suspense/PostTransactionDialog";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
-// Mock data - in a real app, fetch from database
-const mockLoans: Record<string, {
+interface LoanView {
   id: string;
-  clientName: string;
-  clientId: string;
-  clientPhone: string;
-  clientLocation: string;
-  type: "MSME" | "Salary";
+  client_id: string | null;
+  client_code: string | null;
+  status: string;
   principal: number;
-  interestRate: number;
-  totalInterest: number;
-  status: "applied" | "approved" | "pending" | "active" | "overdue" | "restructured" | "closed" | "written-off";
-  dueDate: string;
-  disbursementDate: string;
-  paidAmount: number;
-  totalAmount: number;
-  term: string;
-  purpose: string;
-  repaymentSchedule: { date: string; amount: number; status: "paid" | "pending" | "overdue" }[];
-}> = {
-  "L-2024-0156": {
-    id: "L-2024-0156",
-    clientName: "Mary Wanjiku Kamau",
-    clientId: "C-2024-0001",
-    clientPhone: "+254 712 345 678",
-    clientLocation: "Nairobi, Westlands",
-    type: "MSME",
-    principal: 25000,
-    interestRate: 20,
-    totalInterest: 5000,
-    status: "active",
-    dueDate: "28 Jan 2024",
-    disbursementDate: "28 Dec 2023",
-    paidAmount: 15000,
-    totalAmount: 30000,
-    term: "4 weeks",
-    purpose: "Business stock purchase",
-    repaymentSchedule: [
-      { date: "04 Jan 2024", amount: 7500, status: "paid" },
-      { date: "11 Jan 2024", amount: 7500, status: "paid" },
-      { date: "18 Jan 2024", amount: 7500, status: "pending" },
-      { date: "28 Jan 2024", amount: 7500, status: "pending" },
-    ],
-  },
-  "L-2024-0157": {
-    id: "L-2024-0157",
-    clientName: "John Ochieng Otieno",
-    clientId: "C-2024-0002",
-    clientPhone: "+254 723 456 789",
-    clientLocation: "Kisumu, Milimani",
-    type: "Salary",
-    principal: 50000,
-    interestRate: 25,
-    totalInterest: 12500,
-    status: "active",
-    dueDate: "15 Feb 2024",
-    disbursementDate: "15 Jan 2024",
-    paidAmount: 31250,
-    totalAmount: 62500,
-    term: "4 weeks",
-    purpose: "Emergency medical expenses",
-    repaymentSchedule: [
-      { date: "22 Jan 2024", amount: 15625, status: "paid" },
-      { date: "29 Jan 2024", amount: 15625, status: "paid" },
-      { date: "05 Feb 2024", amount: 15625, status: "pending" },
-      { date: "15 Feb 2024", amount: 15625, status: "pending" },
-    ],
-  },
-  "L-2024-0158": {
-    id: "L-2024-0158",
-    clientName: "Peter Kipchoge Ruto",
-    clientId: "C-2024-0004",
-    clientPhone: "+254 734 567 890",
-    clientLocation: "Eldoret, Town Centre",
-    type: "MSME",
-    principal: 30000,
-    interestRate: 27,
-    totalInterest: 8100,
-    status: "overdue",
-    dueDate: "05 Jan 2024",
-    disbursementDate: "05 Dec 2023",
-    paidAmount: 19050,
-    totalAmount: 38100,
-    term: "4 weeks",
-    purpose: "Equipment purchase",
-    repaymentSchedule: [
-      { date: "12 Dec 2023", amount: 9525, status: "paid" },
-      { date: "19 Dec 2023", amount: 9525, status: "paid" },
-      { date: "26 Dec 2023", amount: 9525, status: "overdue" },
-      { date: "05 Jan 2024", amount: 9525, status: "overdue" },
-    ],
-  },
-};
+  interest_amount: number;
+  processing_fee: number;
+  total_due: number;
+  outstanding_principal: number;
+  outstanding_interest: number;
+  outstanding_penalty: number;
+  loan_type: string | null;
+  disbursed_at: string | null;
+  due_date: string | null;
+  created_at: string;
+  source: "loan" | "application";
+}
+
+async function fetchLoan(id: string): Promise<LoanView | null> {
+  // Try the active loans ledger first
+  const { data: loan } = await supabase
+    .from("loans")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (loan) {
+    return {
+      id: loan.id,
+      client_id: loan.client_id,
+      client_code: loan.client_code,
+      status: loan.status,
+      principal: Number(loan.principal),
+      interest_amount: Number(loan.interest_amount),
+      processing_fee: Number(loan.processing_fee),
+      total_due: Number(loan.total_due),
+      outstanding_principal: Number(loan.outstanding_principal),
+      outstanding_interest: Number(loan.outstanding_interest),
+      outstanding_penalty: Number(loan.outstanding_penalty),
+      loan_type: null,
+      disbursed_at: loan.disbursed_at,
+      due_date: loan.due_date,
+      created_at: loan.created_at,
+      source: "loan",
+    };
+  }
+
+  // Fall back to loan_applications (pending/approved that aren't disbursed yet)
+  const { data: app } = await supabase
+    .from("loan_applications")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (!app) return null;
+
+  return {
+    id: app.id,
+    client_id: app.client_id,
+    client_code: app.client_code,
+    status: app.status,
+    principal: Number(app.principal),
+    interest_amount: Number(app.interest_amount),
+    processing_fee: Number(app.processing_fee),
+    total_due: Number(app.total_due),
+    outstanding_principal: Number(app.principal),
+    outstanding_interest: Number(app.interest_amount),
+    outstanding_penalty: 0,
+    loan_type: app.loan_type,
+    disbursed_at: null,
+    due_date: null,
+    created_at: app.created_at,
+    source: "application",
+  };
+}
 
 export default function LoanDetail() {
   const { id } = useParams<{ id: string }>();
-  const loan = id ? mockLoans[id] : null;
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [payOpen, setPayOpen] = useState(false);
+  const [payAmount, setPayAmount] = useState("");
+
+  const { data: loan, isLoading } = useQuery({
+    queryKey: ["loan-detail", id],
+    queryFn: () => fetchLoan(id!),
+    enabled: !!id,
+  });
+
+  const { data: client } = useQuery({
+    queryKey: ["loan-client", loan?.client_id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("clients")
+        .select("id, name, client_code, phone, location")
+        .eq("id", loan!.client_id!)
+        .maybeSingle();
+      return data;
+    },
+    enabled: !!loan?.client_id,
+  });
+
+  // For posting a payment, we synthesize a pending transaction the user can post via PostTransactionDialog
+  const [pendingTx, setPendingTx] = useState<any>(null);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   if (!loan) {
     return (
@@ -129,8 +163,60 @@ export default function LoanDetail() {
     );
   }
 
-  const progress = (loan.paidAmount / loan.totalAmount) * 100;
-  const remainingAmount = loan.totalAmount - loan.paidAmount;
+  const outstanding =
+    loan.outstanding_principal + loan.outstanding_interest + loan.outstanding_penalty;
+  const paid = loan.total_due - outstanding;
+  const progress = loan.total_due > 0 ? (paid / loan.total_due) * 100 : 0;
+
+  const handleRecordPayment = async () => {
+    if (loan.source !== "loan") {
+      toast.error("This loan hasn't been disbursed yet — approve and disburse first.");
+      return;
+    }
+    const amount = Number(payAmount);
+    if (!amount || amount <= 0) {
+      toast.error("Enter a valid amount");
+      return;
+    }
+
+    // Insert a manual credit transaction, then open posting dialog against it
+    const { data: { user } } = await supabase.auth.getUser();
+    const { data: tx, error } = await supabase
+      .from("transactions")
+      .insert({
+        transaction_date: new Date().toISOString(),
+        description: `Manual payment for ${loan.client_code} — recorded in app`,
+        credit: amount,
+        debit: 0,
+        running_balance: 0,
+        match_status: "manual_matched",
+        client_id: loan.client_id,
+        loan_id: loan.id,
+        match_confidence: 1,
+        match_reason: "Manual entry from LoanDetail",
+        created_by: user?.id ?? null,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    setPendingTx(tx);
+    setPayOpen(false);
+    setPayAmount("");
+  };
+
+  const handleSendReminder = async () => {
+    if (!client?.phone) {
+      toast.error("No client phone on file");
+      return;
+    }
+    toast.info(`Reminder queued for ${client.phone} (SMS sender not yet configured)`);
+  };
+
+  const handlePrint = () => window.print();
 
   return (
     <div className="space-y-6">
@@ -143,24 +229,26 @@ export default function LoanDetail() {
             </Button>
           </Link>
           <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-semibold">{loan.id}</h1>
-              <span className="text-sm px-2 py-0.5 rounded bg-secondary text-secondary-foreground">
-                {loan.type}
-              </span>
-              <LoanStatusBadge status={loan.status} />
+            <div className="flex items-center gap-3 flex-wrap">
+              <h1 className="text-2xl font-semibold">Loan {loan.client_code}</h1>
+              {loan.loan_type && (
+                <span className="text-sm px-2 py-0.5 rounded bg-secondary text-secondary-foreground">
+                  {loan.loan_type}
+                </span>
+              )}
+              <LoanStatusBadge status={loan.status as any} />
             </div>
             <p className="text-muted-foreground mt-1">
-              Disbursed on {loan.disbursementDate}
+              {loan.disbursed_at
+                ? `Disbursed on ${new Date(loan.disbursed_at).toLocaleDateString()}`
+                : `Created on ${new Date(loan.created_at).toLocaleDateString()}`}
             </p>
           </div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Info */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Loan Summary */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -172,23 +260,30 @@ export default function LoanDetail() {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div>
                   <p className="text-sm text-muted-foreground">Principal</p>
-                  <p className="text-xl font-semibold">KES {loan.principal.toLocaleString()}</p>
+                  <p className="text-xl font-semibold">
+                    KES {loan.principal.toLocaleString()}
+                  </p>
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Interest ({loan.interestRate}%)</p>
-                  <p className="text-xl font-semibold">KES {loan.totalInterest.toLocaleString()}</p>
+                  <p className="text-sm text-muted-foreground">Interest</p>
+                  <p className="text-xl font-semibold">
+                    KES {loan.interest_amount.toLocaleString()}
+                  </p>
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Total Amount</p>
-                  <p className="text-xl font-semibold">KES {loan.totalAmount.toLocaleString()}</p>
+                  <p className="text-sm text-muted-foreground">Fee</p>
+                  <p className="text-xl font-semibold">
+                    KES {loan.processing_fee.toLocaleString()}
+                  </p>
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Term</p>
-                  <p className="text-xl font-semibold">{loan.term}</p>
+                  <p className="text-sm text-muted-foreground">Total Due</p>
+                  <p className="text-xl font-semibold">
+                    KES {loan.total_due.toLocaleString()}
+                  </p>
                 </div>
               </div>
 
-              {/* Progress */}
               <div>
                 <div className="flex items-center justify-between text-sm mb-2">
                   <span className="text-muted-foreground">Repayment Progress</span>
@@ -196,100 +291,80 @@ export default function LoanDetail() {
                 </div>
                 <Progress value={progress} className="h-3" />
                 <div className="flex justify-between mt-2 text-sm">
-                  <span className="text-success">Paid: KES {loan.paidAmount.toLocaleString()}</span>
-                  <span className="text-muted-foreground">Remaining: KES {remainingAmount.toLocaleString()}</span>
+                  <span className="text-success">
+                    Paid: KES {paid.toLocaleString()}
+                  </span>
+                  <span className="text-muted-foreground">
+                    Outstanding: KES {outstanding.toLocaleString()}
+                  </span>
                 </div>
               </div>
 
-              {/* Purpose */}
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">Loan Purpose</p>
-                <p className="text-foreground">{loan.purpose}</p>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Repayment Schedule */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Calendar className="w-5 h-5" />
-                Repayment Schedule
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                {loan.repaymentSchedule.map((payment, index) => (
-                  <div
-                    key={index}
-                    className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className={`w-3 h-3 rounded-full ${
-                        payment.status === "paid" 
-                          ? "bg-success" 
-                          : payment.status === "overdue" 
-                          ? "bg-destructive" 
-                          : "bg-warning"
-                      }`} />
-                      <div>
-                        <p className="font-medium">Installment {index + 1}</p>
-                        <p className="text-sm text-muted-foreground">{payment.date}</p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-semibold">KES {payment.amount.toLocaleString()}</p>
-                      <p className={`text-sm capitalize ${
-                        payment.status === "paid" 
-                          ? "text-success" 
-                          : payment.status === "overdue" 
-                          ? "text-destructive" 
-                          : "text-warning"
-                      }`}>
-                        {payment.status}
-                      </p>
-                    </div>
+              {loan.source === "loan" && (
+                <div className="grid grid-cols-3 gap-4 pt-2 border-t border-border">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Outstanding Principal</p>
+                    <p className="font-semibold">
+                      KES {loan.outstanding_principal.toLocaleString()}
+                    </p>
                   </div>
-                ))}
-              </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Outstanding Interest</p>
+                    <p className="font-semibold">
+                      KES {loan.outstanding_interest.toLocaleString()}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Outstanding Penalty</p>
+                    <p className="font-semibold text-destructive">
+                      KES {loan.outstanding_penalty.toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
 
-        {/* Sidebar */}
         <div className="space-y-6">
-          {/* Client Info */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <User className="w-5 h-5" />
-                Client Information
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <p className="font-medium text-lg">{loan.clientName}</p>
-                <p className="text-sm text-muted-foreground">{loan.clientId}</p>
-              </div>
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 text-sm">
-                  <Phone className="w-4 h-4 text-muted-foreground" />
-                  <span>{loan.clientPhone}</span>
+          {client && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <User className="w-5 h-5" />
+                  Client Information
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <p className="font-medium text-lg">{client.name}</p>
+                  <p className="text-sm text-muted-foreground">{client.client_code}</p>
                 </div>
-                <div className="flex items-center gap-2 text-sm">
-                  <MapPin className="w-4 h-4 text-muted-foreground" />
-                  <span>{loan.clientLocation}</span>
+                <div className="space-y-2">
+                  {client.phone && (
+                    <div className="flex items-center gap-2 text-sm">
+                      <Phone className="w-4 h-4 text-muted-foreground" />
+                      <span>{client.phone}</span>
+                    </div>
+                  )}
+                  {client.location && (
+                    <div className="flex items-center gap-2 text-sm">
+                      <MapPin className="w-4 h-4 text-muted-foreground" />
+                      <span>{client.location}</span>
+                    </div>
+                  )}
                 </div>
-              </div>
-              <Link to={`/clients/${loan.clientId}`}>
-                <Button variant="outline" className="w-full">
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => navigate(`/clients/${client.client_code}`)}
+                >
                   View Client Profile
                 </Button>
-              </Link>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          )}
 
-          {/* Key Dates */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -299,17 +374,30 @@ export default function LoanDetail() {
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex justify-between">
-                <span className="text-sm text-muted-foreground">Disbursement</span>
-                <span className="text-sm font-medium">{loan.disbursementDate}</span>
+                <span className="text-sm text-muted-foreground">Created</span>
+                <span className="text-sm font-medium">
+                  {new Date(loan.created_at).toLocaleDateString()}
+                </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-sm text-muted-foreground">Due Date</span>
-                <span className="text-sm font-medium">{loan.dueDate}</span>
-              </div>
+              {loan.disbursed_at && (
+                <div className="flex justify-between">
+                  <span className="text-sm text-muted-foreground">Disbursement</span>
+                  <span className="text-sm font-medium">
+                    {new Date(loan.disbursed_at).toLocaleDateString()}
+                  </span>
+                </div>
+              )}
+              {loan.due_date && (
+                <div className="flex justify-between">
+                  <span className="text-sm text-muted-foreground">Due Date</span>
+                  <span className="text-sm font-medium">
+                    {new Date(loan.due_date).toLocaleDateString()}
+                  </span>
+                </div>
+              )}
             </CardContent>
           </Card>
 
-          {/* Actions */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -318,19 +406,71 @@ export default function LoanDetail() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              <Button className="w-full" variant="default">
-                Record Payment
-              </Button>
-              <Button className="w-full" variant="outline">
+              {payOpen ? (
+                <div className="space-y-2">
+                  <input
+                    type="number"
+                    placeholder="Amount (KES)"
+                    value={payAmount}
+                    onChange={(e) => setPayAmount(e.target.value)}
+                    className="w-full px-3 py-2 rounded-md border border-input bg-background text-sm"
+                    autoFocus
+                  />
+                  <div className="flex gap-2">
+                    <Button className="flex-1" onClick={handleRecordPayment}>
+                      Continue
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setPayOpen(false);
+                        setPayAmount("");
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Button
+                  className="w-full"
+                  onClick={() => setPayOpen(true)}
+                  disabled={loan.source !== "loan"}
+                >
+                  <DollarSign className="w-4 h-4 mr-2" />
+                  Record Payment
+                </Button>
+              )}
+              <Button className="w-full" variant="outline" onClick={handleSendReminder}>
+                <Send className="w-4 h-4 mr-2" />
                 Send Reminder
               </Button>
-              <Button className="w-full" variant="outline">
+              <Button className="w-full" variant="outline" onClick={handlePrint}>
+                <Printer className="w-4 h-4 mr-2" />
                 Print Statement
               </Button>
+              {loan.source !== "loan" && (
+                <p className="text-xs text-muted-foreground pt-1">
+                  Payments can be recorded once the loan is disbursed.
+                </p>
+              )}
             </CardContent>
           </Card>
         </div>
       </div>
+
+      {pendingTx && (
+        <PostTransactionDialog
+          transaction={pendingTx}
+          open={!!pendingTx}
+          onOpenChange={(o) => !o && setPendingTx(null)}
+          onPosted={() => {
+            setPendingTx(null);
+            queryClient.invalidateQueries({ queryKey: ["loan-detail", id] });
+            queryClient.invalidateQueries({ queryKey: ["loans"] });
+          }}
+        />
+      )}
     </div>
   );
 }
