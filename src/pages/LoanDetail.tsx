@@ -239,6 +239,40 @@ export default function LoanDetail() {
 
   const handlePrint = () => window.print();
 
+  const canModify = currentUser && (currentUser.role === "admin" || currentUser.role === "back_office");
+
+  const handleApprove = async () => {
+    if (!loan) return;
+    setActing(true);
+    const { data: { user } } = await supabase.auth.getUser();
+    const { error } = await supabase
+      .from("loan_applications")
+      .update({ status: "approved", approved_at: new Date().toISOString(), approved_by: user?.id ?? null })
+      .eq("id", loan.id);
+    setActing(false);
+    if (error) { toast.error(error.message); return; }
+    toast.success("Application approved");
+    queryClient.invalidateQueries({ queryKey: ["loan-detail", id] });
+    queryClient.invalidateQueries({ queryKey: ["loan-applications"] });
+  };
+
+  const handleReject = async () => {
+    if (!loan) return;
+    setActing(true);
+    const { error } = await supabase
+      .from("loan_applications")
+      .update({ status: "rejected", rejection_reason: rejectReason || "No reason provided" })
+      .eq("id", loan.id);
+    setActing(false);
+    if (error) { toast.error(error.message); return; }
+    toast.success("Application rejected");
+    setRejectOpen(false);
+    setRejectReason("");
+    queryClient.invalidateQueries({ queryKey: ["loan-detail", id] });
+    queryClient.invalidateQueries({ queryKey: ["loan-applications"] });
+  };
+
+
   return (
     <div className="space-y-6">
       {/* Header */}
