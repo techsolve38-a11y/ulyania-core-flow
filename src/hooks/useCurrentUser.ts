@@ -14,6 +14,7 @@ const roleLabels: Record<string, string> = {
   admin: "Admin",
   back_office: "Back Office",
   field_officer: "Field Officer",
+  user: "Client",
 };
 
 export function useCurrentUser() {
