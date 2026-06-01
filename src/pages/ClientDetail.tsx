@@ -50,7 +50,7 @@ export default function ClientDetail() {
     enabled: !!client?.id,
   });
 
-  const { refetch: refetchClient } = useQuery({ queryKey: ["client", id] }) as any;
+  
 
   useEffect(() => {
     if (!canAssign) return;
