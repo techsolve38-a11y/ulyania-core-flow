@@ -49,6 +49,8 @@ interface LoanView {
   disbursed_at: string | null;
   due_date: string | null;
   created_at: string;
+  duration_weeks: number | null;
+  rejection_reason: string | null;
   source: "loan" | "application";
 }
 
