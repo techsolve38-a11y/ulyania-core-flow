@@ -171,6 +171,7 @@ export function UsersDialog({ open, onOpenChange, users, onUsersChanged }: Users
                   <SelectItem value="admin">Admin</SelectItem>
                   <SelectItem value="back_office">Back Office</SelectItem>
                   <SelectItem value="field_officer">Field Officer</SelectItem>
+                  <SelectItem value="user">Client</SelectItem>
                 </SelectContent>
               </Select>
               <Button onClick={addUser} disabled={isCreating || !newUserName.trim() || !newUserEmail.trim() || !newUserPassword.trim()}>
