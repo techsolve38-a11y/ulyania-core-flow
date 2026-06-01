@@ -106,10 +106,13 @@ export type Database = {
       }
       loan_applications: {
         Row: {
+          approved_at: string | null
+          approved_by: string | null
           client_code: string
           client_id: string
           created_at: string
           created_by: string | null
+          disbursed_loan_id: string | null
           documents: Json | null
           duration_weeks: number
           id: string
@@ -119,15 +122,19 @@ export type Database = {
           principal: number
           processing_fee: number
           purpose: string | null
+          rejection_reason: string | null
           status: string
           total_due: number
           updated_at: string
         }
         Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
           client_code: string
           client_id: string
           created_at?: string
           created_by?: string | null
+          disbursed_loan_id?: string | null
           documents?: Json | null
           duration_weeks: number
           id?: string
@@ -137,15 +144,19 @@ export type Database = {
           principal: number
           processing_fee: number
           purpose?: string | null
+          rejection_reason?: string | null
           status?: string
           total_due: number
           updated_at?: string
         }
         Update: {
+          approved_at?: string | null
+          approved_by?: string | null
           client_code?: string
           client_id?: string
           created_at?: string
           created_by?: string | null
+          disbursed_loan_id?: string | null
           documents?: Json | null
           duration_weeks?: number
           id?: string
@@ -155,6 +166,7 @@ export type Database = {
           principal?: number
           processing_fee?: number
           purpose?: string | null
+          rejection_reason?: string | null
           status?: string
           total_due?: number
           updated_at?: string

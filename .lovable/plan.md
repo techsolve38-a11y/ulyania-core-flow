@@ -1,58 +1,60 @@
-# Field Officer "Record Cash Collection" — Pending Approval Flow
 
-Give field officers a restricted form to log cash repayments collected in the field. Each entry creates a **pending** transaction that back-office must review and post before it touches the loan ledger.
+# Approve & Disburse from Loan Detail
 
-## Behavior
+Right now Loan Detail can only **view** an application and "Record Payment" once a loan exists. There's no way to approve, reject, or disburse — and no code path anywhere creates a `loans` row from an approved application. This plan closes both gaps.
 
-- Field officer opens **"Record Cash Collection"** (new button on their dashboard + on a client's profile + in mobile More drawer).
-- They pick a **client** (search by name/code/phone), optionally pick one of that client's **active loans**, enter **amount**, **collection date** (defaults to now), and a short **note** (e.g. "paid at shop, no receipt").
-- On submit → a row is written to `transactions` with `match_status = 'pending_approval'`, `credit = amount`, `created_by = officer`, `client_id` and `loan_id` pre-filled. **Loan balances are NOT touched yet.**
-- The row appears in **Transaction Review** under a new **"Pending field collections"** tab for back-office.
-- Back-office opens it in the existing `PostTransactionDialog`, confirms/adjusts the P→I→P split, and posts. Only then do `loans` balances update.
-- Back-office can also **reject** with a reason → status flips to `rejected`, officer sees it in their own "My collections" list, balances untouched.
+## What you'll see
 
-## RBAC
+On a Loan Detail page whose `source = "application"`:
 
-- Field officers: can INSERT into `transactions` ONLY when `match_status = 'pending_approval'` AND `created_by = auth.uid()`. Still cannot UPDATE or post.
-- Field officers: can SELECT their own pending/rejected rows so they can see status.
-- Back-office/admin: unchanged — they're the only ones who can move a row out of `pending_approval` via the existing post flow (or to `rejected`).
+- **status = applied** → big "Approve" (primary) and "Reject" (destructive) buttons in the Actions card. Record Payment stays disabled.
+- **status = approved** → "Disburse Loan" primary button replaces them. Opens a small confirmation showing principal, fees, total due, and a date picker for the due date (defaults to today + product duration). Confirming creates the `loans` row, marks the application `active`, and the page reloads showing the live loan with outstanding balances.
+- **status = rejected** → read-only banner "Application rejected" + reason if captured.
+
+On a Loan Detail page whose `source = "loan"` (already disbursed): unchanged.
+
+RBAC: all three buttons hidden for field officers (uses existing `can_modify_transactions`-style check via `useCurrentUser`). Field officers see a muted "Awaiting back-office approval" line.
 
 ## Technical changes
 
-### 1. Migration
-- Allow `pending_approval` and `rejected` as valid `match_status` values (currently free text — add a CHECK or just document; no schema change strictly needed since it's `text`).
-- New RLS policy on `transactions`:
-  - `INSERT` for field officers when `match_status = 'pending_approval' AND created_by = auth.uid() AND credit > 0`.
-  - Existing admin/back_office INSERT/UPDATE policies stay.
-- Optional: new column `rejection_reason text` on `transactions`, plus `reviewed_at`, `reviewed_by` for audit.
+### 1. New action: Approve
+- Mutation: `UPDATE loan_applications SET status='approved' WHERE id=:id`.
+- Invalidate `["loan-detail", id]` and `["loan-applications"]`.
 
-### 2. New component `src/components/collections/RecordCashCollectionDialog.tsx`
-- Client picker (reuses pattern from `PostTransactionDialog`).
-- Optional loan picker scoped to that client's active loans.
-- Amount, date, note fields.
-- Inserts the pending transaction.
+### 2. New action: Reject
+- Confirm dialog with optional reason `Textarea`.
+- Mutation: `UPDATE loan_applications SET status='rejected'` (reason stored in a new nullable `rejection_reason text` column on `loan_applications` — small migration).
 
-### 3. Entry points
-- **Field Officer Dashboard** — primary "Record Cash Collection" CTA.
-- **Client Detail** — replace the existing "Send SMS" toast slot, or add alongside.
-- **MobileNav drawer** — add "Record Collection" link.
+### 3. New action: Disburse (the missing piece)
+- Confirmation dialog: shows principal / interest / fee / total due (read-only from the application), editable **Disbursement date** (defaults to now) and **Due date** (defaults to now + `duration_weeks * 7` days).
+- On confirm, in a single Supabase call sequence:
+  1. `INSERT INTO loans` with `client_id`, `client_code`, `loan_application_id = app.id`, `principal`, `interest_amount`, `processing_fee`, `total_due`, `outstanding_principal = principal`, `outstanding_interest = interest_amount`, `outstanding_penalty = 0`, `disbursed_at`, `due_date`, `status = 'active'`.
+  2. `UPDATE loan_applications SET status='active'` for the same id.
+  3. Optionally `INSERT INTO transactions` a `debit` entry tagged `match_status='posted'` describing "Disbursement of KES X to client" so it appears in the ledger (keeps double-entry honesty).
+- After success, `navigate(/loans/<new loan id>)` so the user lands on the live loan view with payments enabled.
 
-### 4. Transaction Review (`src/pages/Suspense.tsx`)
-- Add a third tab: **"Pending field collections"** filtering `match_status = 'pending_approval'`.
-- Each card shows: officer name, client, amount, date, note.
-- Two actions: **Approve & Post** (opens existing `PostTransactionDialog` pre-filled, dialog updates `match_status` to `posted` on success) and **Reject** (prompt for reason, sets `rejected`).
+### 4. Loan Detail data fetch
+- `fetchLoan` already falls back to `loan_applications`. Extend the returned shape with `duration_weeks` so the disburse dialog can compute the default due date.
 
-### 5. "My collections" mini-page or section
-- New `src/pages/MyCollections.tsx` (field-officer scoped) listing their own submissions with status badges so they know what's been approved/rejected.
-- Linked from field officer dashboard.
+### 5. Migration
+```sql
+ALTER TABLE public.loan_applications
+  ADD COLUMN IF NOT EXISTS rejection_reason text,
+  ADD COLUMN IF NOT EXISTS approved_at timestamptz,
+  ADD COLUMN IF NOT EXISTS approved_by uuid,
+  ADD COLUMN IF NOT EXISTS disbursed_loan_id uuid;
+```
+No new tables, no RLS changes (existing policies already allow authenticated update; back-office gating is enforced in the UI via role check, matching the existing pattern on this table).
 
-### 6. Auto-matcher untouched
-- `automatch-sweep` and `import-transactions` continue to operate only on `unmatched` rows; they ignore `pending_approval` so officer entries don't get double-handled.
+### 6. Files touched
+- `src/pages/LoanDetail.tsx` — add Approve / Reject / Disburse actions card section, role gating, the disburse confirmation dialog.
+- `src/components/loans/DisburseLoanDialog.tsx` *(new)* — encapsulates the disburse confirmation + insert logic.
+- One migration as above.
 
-## Out of scope for this pass
+## Out of scope
 
-- SMS receipt to client on approval (separate decision pending).
-- Receipt number generation (separate decision pending).
-- Live M-Pesa Daraja callback (separate decision pending).
+- SMS notification to client on approval / disbursement (covered by existing SMS templates feature, can be wired in a follow-up).
+- Multi-step approval workflow (single back-office click is enough for now).
+- Editing application terms during approval (must reject and re-apply).
 
-Tell me to proceed and I'll build it.
+Approve this and I'll build it.
