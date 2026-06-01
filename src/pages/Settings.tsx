@@ -17,8 +17,8 @@ import { LoanProductsDialog } from "@/components/settings/LoanProductsDialog";
 const initialOrganization = { name: "Ulyania Investments Ltd", location: "Nairobi, Kenya" };
 
 const initialFees = {
-  newClientFee: 500,
-  repeatClientFee: 300,
+  newClientFee: 200,
+  repeatClientFee: 200,
   penaltyRate: 20,
   penaltyCap: 75
 };
