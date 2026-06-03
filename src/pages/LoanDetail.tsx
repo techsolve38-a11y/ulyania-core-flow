@@ -20,6 +20,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoanStatusBadge } from "@/components/loans/LoanStatusBadge";
+import { DeleteLoanButton } from "@/components/loans/DeleteLoanButton";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { Progress } from "@/components/ui/progress";
 import { PostTransactionDialog } from "@/components/suspense/PostTransactionDialog";
 import { DisburseLoanDialog } from "@/components/loans/DisburseLoanDialog";
@@ -329,7 +331,10 @@ export default function LoanDetail() {
             </p>
           </div>
         </div>
+        <LoanDetailAdminActions loan={loan} />
       </div>
+
+
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
