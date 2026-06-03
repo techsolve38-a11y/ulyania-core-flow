@@ -1,6 +1,8 @@
-import { Calendar, User, ChevronRight, TrendingUp } from "lucide-react";
+import { Calendar, User, ChevronRight } from "lucide-react";
 import { LoanStatusBadge } from "./LoanStatusBadge";
 import { Link } from "react-router-dom";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { DeleteLoanButton } from "./DeleteLoanButton";
 
 interface LoanCardProps {
   loan: {
@@ -19,6 +21,8 @@ interface LoanCardProps {
 
 export function LoanCard({ loan }: LoanCardProps) {
   const progress = (loan.paidAmount / loan.totalAmount) * 100;
+  const { user } = useCurrentUser();
+  const isAdmin = user?.role === "admin";
 
   return (
     <Link
@@ -38,7 +42,10 @@ export function LoanCard({ loan }: LoanCardProps) {
             <span>{loan.clientName}</span>
           </div>
         </div>
-        <LoanStatusBadge status={loan.status} />
+        <div className="flex items-center gap-1">
+          <LoanStatusBadge status={loan.status} />
+          {isAdmin && <DeleteLoanButton applicationId={loan.id} />}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4 mb-4">

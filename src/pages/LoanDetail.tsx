@@ -20,6 +20,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoanStatusBadge } from "@/components/loans/LoanStatusBadge";
+import { DeleteLoanButton } from "@/components/loans/DeleteLoanButton";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { Progress } from "@/components/ui/progress";
 import { PostTransactionDialog } from "@/components/suspense/PostTransactionDialog";
 import { DisburseLoanDialog } from "@/components/loans/DisburseLoanDialog";
@@ -29,7 +31,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -329,7 +330,10 @@ export default function LoanDetail() {
             </p>
           </div>
         </div>
+        <AdminLoanActions loanId={loan.id} source={loan.source} onDeleted={() => navigate("/loans")} />
       </div>
+
+
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
@@ -674,4 +678,18 @@ export default function LoanDetail() {
       </AlertDialog>
     </div>
   );
+}
+
+function AdminLoanActions({
+  loanId,
+  source,
+  onDeleted,
+}: {
+  loanId: string;
+  source: "loan" | "application";
+  onDeleted: () => void;
+}) {
+  const { user } = useCurrentUser();
+  if (user?.role !== "admin" || source !== "application") return null;
+  return <DeleteLoanButton applicationId={loanId} variant="full" onDeleted={onDeleted} />;
 }

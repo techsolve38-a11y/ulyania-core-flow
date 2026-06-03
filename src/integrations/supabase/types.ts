@@ -396,6 +396,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_delete_loan: { Args: { _application_id: string }; Returns: string }
       apply_overdue_penalties: {
         Args: never
         Returns: {
