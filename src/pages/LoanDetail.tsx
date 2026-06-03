@@ -679,3 +679,17 @@ export default function LoanDetail() {
     </div>
   );
 }
+
+function AdminLoanActions({
+  loanId,
+  source,
+  onDeleted,
+}: {
+  loanId: string;
+  source: "loan" | "application";
+  onDeleted: () => void;
+}) {
+  const { user } = useCurrentUser();
+  if (user?.role !== "admin" || source !== "application") return null;
+  return <DeleteLoanButton applicationId={loanId} variant="full" onDeleted={onDeleted} />;
+}
