@@ -31,7 +31,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -331,7 +330,7 @@ export default function LoanDetail() {
             </p>
           </div>
         </div>
-        <LoanDetailAdminActions loan={loan} />
+        <AdminLoanActions loanId={loan.id} source={loan.source} onDeleted={() => navigate("/loans")} />
       </div>
 
 
