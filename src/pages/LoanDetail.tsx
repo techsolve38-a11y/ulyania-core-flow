@@ -691,13 +691,33 @@ export default function LoanDetail() {
 function AdminLoanActions({
   loanId,
   source,
+  status,
+  clientCode,
+  disbursedAt,
   onDeleted,
 }: {
   loanId: string;
   source: "loan" | "application";
+  status: string;
+  clientCode: string | null;
+  disbursedAt: string | null;
   onDeleted: () => void;
 }) {
   const { user } = useCurrentUser();
-  if (user?.role !== "admin" || source !== "application") return null;
-  return <DeleteLoanButton applicationId={loanId} variant="full" onDeleted={onDeleted} />;
+  const role = user?.role;
+  const canReverse =
+    (role === "admin" || role === "back_office") &&
+    source === "loan" &&
+    !!disbursedAt &&
+    status !== "reversed";
+  const canDelete = role === "admin" && source === "application";
+
+  if (!canReverse && !canDelete) return null;
+
+  return (
+    <div className="flex items-center gap-2">
+      {canReverse && <ReverseLoanDialog loanId={loanId} clientCode={clientCode} />}
+      {canDelete && <DeleteLoanButton applicationId={loanId} variant="full" onDeleted={onDeleted} />}
+    </div>
+  );
 }
