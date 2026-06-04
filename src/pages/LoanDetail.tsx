@@ -57,66 +57,78 @@ interface LoanView {
 }
 
 async function fetchLoan(id: string): Promise<LoanView | null> {
-  // Try the active loans ledger first
-  const { data: loan } = await supabase
-    .from("loans")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
+  const toLoanView = (loan: any): LoanView => ({
+    id: loan.id,
+    client_id: loan.client_id,
+    client_code: loan.client_code,
+    status: loan.status,
+    principal: Number(loan.principal),
+    interest_amount: Number(loan.interest_amount),
+    processing_fee: Number(loan.processing_fee),
+    total_due: Number(loan.total_due),
+    outstanding_principal: Number(loan.outstanding_principal),
+    outstanding_interest: Number(loan.outstanding_interest),
+    outstanding_penalty: Number(loan.outstanding_penalty),
+    loan_type: null,
+    disbursed_at: loan.disbursed_at,
+    due_date: loan.due_date,
+    created_at: loan.created_at,
+    duration_weeks: null,
+    rejection_reason: null,
+    source: "loan",
+  });
 
-  if (loan) {
-    return {
-      id: loan.id,
-      client_id: loan.client_id,
-      client_code: loan.client_code,
-      status: loan.status,
-      principal: Number(loan.principal),
-      interest_amount: Number(loan.interest_amount),
-      processing_fee: Number(loan.processing_fee),
-      total_due: Number(loan.total_due),
-      outstanding_principal: Number(loan.outstanding_principal),
-      outstanding_interest: Number(loan.outstanding_interest),
-      outstanding_penalty: Number(loan.outstanding_penalty),
-      loan_type: null,
-      disbursed_at: loan.disbursed_at,
-      due_date: loan.due_date,
-      created_at: loan.created_at,
-      duration_weeks: null,
-      rejection_reason: null,
-      source: "loan",
-    };
-  }
-
-  // Fall back to loan_applications (pending/approved that aren't disbursed yet)
+  // Most navigation uses the application id. Look it up first and, if it
+  // points at a disbursed loan, return the loans-row view.
   const { data: app } = await supabase
     .from("loan_applications")
     .select("*")
     .eq("id", id)
     .maybeSingle();
 
-  if (!app) return null;
+  if (app?.disbursed_loan_id) {
+    const { data: loan } = await supabase
+      .from("loans")
+      .select("*")
+      .eq("id", app.disbursed_loan_id)
+      .maybeSingle();
+    if (loan) return toLoanView(loan);
+  }
 
-  return {
-    id: app.id,
-    client_id: app.client_id,
-    client_code: app.client_code,
-    status: app.status,
-    principal: Number(app.principal),
-    interest_amount: Number(app.interest_amount),
-    processing_fee: Number(app.processing_fee),
-    total_due: Number(app.total_due),
-    outstanding_principal: Number(app.principal),
-    outstanding_interest: Number(app.interest_amount),
-    outstanding_penalty: 0,
-    loan_type: app.loan_type,
-    disbursed_at: null,
-    due_date: null,
-    created_at: app.created_at,
-    duration_weeks: app.duration_weeks ?? null,
-    rejection_reason: (app as any).rejection_reason ?? null,
-    source: "application",
-  };
+  if (app) {
+    return {
+      id: app.id,
+      client_id: app.client_id,
+      client_code: app.client_code,
+      status: app.status,
+      principal: Number(app.principal),
+      interest_amount: Number(app.interest_amount),
+      processing_fee: Number(app.processing_fee),
+      total_due: Number(app.total_due),
+      outstanding_principal: Number(app.principal),
+      outstanding_interest: Number(app.interest_amount),
+      outstanding_penalty: 0,
+      loan_type: app.loan_type,
+      disbursed_at: null,
+      due_date: null,
+      created_at: app.created_at,
+      duration_weeks: app.duration_weeks ?? null,
+      rejection_reason: (app as any).rejection_reason ?? null,
+      source: "application",
+    };
+  }
+
+  // Fallback: the URL might already be a loans.id (direct link).
+  const { data: loan } = await supabase
+    .from("loans")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+  if (loan) return toLoanView(loan);
+
+  return null;
 }
+
 
 export default function LoanDetail() {
   const { id } = useParams<{ id: string }>();
