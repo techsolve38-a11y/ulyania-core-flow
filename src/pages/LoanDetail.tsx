@@ -331,7 +331,14 @@ export default function LoanDetail() {
             </p>
           </div>
         </div>
-        <AdminLoanActions loanId={loan.id} source={loan.source} onDeleted={() => navigate("/loans")} />
+        <AdminLoanActions
+          loanId={loan.id}
+          source={loan.source}
+          status={loan.status}
+          clientCode={loan.client_code}
+          disbursedAt={loan.disbursed_at}
+          onDeleted={() => navigate("/loans")}
+        />
       </div>
 
 
