@@ -13,7 +13,7 @@ export function LoanStatusChart() {
   const { data = [] } = useQuery({
     queryKey: ["dashboard", "loan-status"],
     queryFn: async () => {
-      const { data: loans } = await supabase.from("loans").select("status");
+      const { data: loans } = await supabase.from("loans").select("status").neq("status", "reversed");
       const counts: Record<string, number> = { Active: 0, Overdue: 0, Pending: 0, Closed: 0 };
       (loans ?? []).forEach((l: any) => {
         const s = String(l.status || "").toLowerCase();
