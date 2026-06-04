@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoanStatusBadge } from "@/components/loans/LoanStatusBadge";
 import { DeleteLoanButton } from "@/components/loans/DeleteLoanButton";
+import { ReverseLoanDialog } from "@/components/loans/ReverseLoanDialog";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { Progress } from "@/components/ui/progress";
 import { PostTransactionDialog } from "@/components/suspense/PostTransactionDialog";
