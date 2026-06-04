@@ -105,6 +105,9 @@ export default function Loans() {
           <TabsTrigger value="closed" className="gap-1.5">
             Closed <span className="text-xs text-muted-foreground">({getTabCount("closed")})</span>
           </TabsTrigger>
+          <TabsTrigger value="reversed" className="gap-1.5">
+            Reversed <span className="text-xs text-muted-foreground">({getTabCount("reversed")})</span>
+          </TabsTrigger>
         </TabsList>
       </Tabs>
 
