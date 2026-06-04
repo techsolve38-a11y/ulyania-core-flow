@@ -341,6 +341,13 @@ export default function LoanDetail() {
         />
       </div>
 
+      {loan.status === "reversed" && (
+        <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+          This loan has been reversed. All ledger entries were offset and any
+          repayments refunded to the client. Original records are preserved for audit.
+        </div>
+      )}
+
 
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
