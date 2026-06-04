@@ -1,56 +1,67 @@
-## Goal
+# Loan Reversal / Offset Entry
 
-Add a **Delete** action visible only to **admin** users on the Loans list, that hard-deletes a loan only when it has had **no activity** (not disbursed, no transactions, no ledger entries).
+Allow `admin` and `back_office` users to reverse a disbursed loan by posting offsetting transactions (instead of deleting it). Preserves Ledger Truth — original rows stay, reversal rows cancel them out. Reversed loans are hidden from active lists.
 
-## Scope clarification
+## Decisions captured
 
-The `Loans` page currently lists rows from `loan_applications` (each application represents the loan record users see). The same loan may also have a paired row in the `loans` table once disbursed. The delete will target whichever record(s) the row represents, gated by safety checks. The Settings page is unrelated to this change — work happens on `/loans` and `/loans/:id`.
+- **Refund behavior:** If the client paid anything, the reversal posts a cash-out refund equal to total repayments received. Net client position returns to zero.
+- **Permissions:** `admin` and `back_office` can execute reversals end-to-end. `field_officer` cannot.
+- **Visibility:** Reversed loans are hidden from all loan lists (Loans page, dashboard counts, PAR) by default. A separate "Reversed" tab on `/loans` shows them for audit.
 
 ## UX
 
-1. On each `LoanCard` (and on the `LoanDetail` page header), show a small red **Delete** icon button — **only when the current user has the `admin` role**. Hidden for everyone else.
-2. Clicking it opens a `<AlertDialog>` confirmation: "Permanently delete this loan? This cannot be undone."
-3. If the loan has any activity, the dialog instead shows a disabled state with an explanation: "This loan has activity (disbursed / has payments / has ledger entries) and cannot be deleted. Use a reversal/offset instead."
-4. On success: toast "Loan deleted", invalidate the loans/applications queries, and (from detail page) navigate back to `/loans`.
-
-## Safety checks (enforced in both DB and UI)
-
-A loan is deletable only if **ALL** are true:
-- `loans` row (if exists) has `disbursed_at IS NULL` AND `status IN ('applied','approved','pending','cancelled','rejected')`
-- No rows in `transactions` reference its `loan_id` or its `loan_application_id`
-- No rows in `ledger_entries` (if such table exists) reference it
-- No matched suspense allocations
+1. **LoanDetail header** (admins + back_office only): new **"Reverse loan"** button next to existing actions. Hidden for field officers and clients.
+2. Clicking opens a dialog showing:
+   - Original disbursement amount
+   - Total repayments received so far (principal + interest + penalty splits)
+   - Total refund to be issued to client
+   - Required **Reason** textarea (min 10 chars)
+   - Confirm button
+3. On confirm → calls `reverse_loan` RPC. Toast "Loan reversed", invalidate queries, stay on detail page (loan now shows a "Reversed" badge).
+4. **Loans list** (`/loans`): add a 6th tab **"Reversed"** with its own count. All other tabs (All, Active, Overdue, Pending, Closed) exclude reversed loans.
+5. **LoanCard / LoanDetail** show a muted gray **"Reversed"** `LoanStatusBadge` when status = `reversed`.
+6. **Dashboard** PAR / portfolio metrics exclude reversed loans.
 
 ## Backend changes (single migration)
 
-1. Add **DELETE RLS policies** (admin-only) on:
-   - `public.loan_applications`
-   - `public.loans`
-   Using `has_role(auth.uid(), 'admin')`.
-2. Add a `SECURITY DEFINER` function `public.admin_delete_loan(_application_id uuid)` that:
-   - Verifies caller is admin (`has_role(auth.uid(),'admin')`), else raises.
-   - Verifies no activity per the rules above, else raises a descriptive error.
-   - Deletes the `loans` row (if any) and the `loan_applications` row in one transaction.
-   - Returns the deleted application id.
-3. `GRANT EXECUTE` on the function to `authenticated`.
-
-This guarantees deletion safety even if the UI is bypassed.
+1. Add `'reversed'` value to the loan status check / enum used by `loans.status` and `loan_applications.status` (whichever currently constrains it — verify in migration with `ALTER TYPE ... ADD VALUE` if enum, else update CHECK).
+2. Add columns to `public.loans`:
+   - `reversed_at timestamptz`
+   - `reversed_by uuid references auth.users(id)`
+   - `reversal_reason text`
+3. Create `SECURITY DEFINER` function `public.reverse_loan(_loan_id uuid, _reason text)`:
+   - Guard: `has_role(auth.uid(),'admin') OR has_role(auth.uid(),'back_office')` — else raise.
+   - Guard: loan exists, `disbursed_at IS NOT NULL`, `status <> 'reversed'`, `_reason` length ≥ 10.
+   - Sum all existing `transactions` for the loan grouped by type (disbursement, repayment principal/interest/penalty).
+   - Insert offsetting `transactions` rows with `type = 'reversal_*'` and negated amounts, tagged `reversal_of` pointing at original (add nullable `reversal_of uuid` column to `transactions` in same migration).
+   - If repayments_total > 0, insert a `'refund'` transaction (cash-out) for that amount.
+   - Update `loans`: zero out `outstanding_principal/interest/penalty`, `total_due = 0`, `status = 'reversed'`, set `reversed_at/by/reason`.
+   - Update paired `loan_applications.status = 'reversed'`.
+   - Return loan id.
+4. `GRANT EXECUTE ON FUNCTION public.reverse_loan(uuid,text) TO authenticated`.
+5. RLS: no new policies needed — function is SECURITY DEFINER and enforces its own role check.
 
 ## Frontend changes
 
-- `src/hooks/useCurrentUser.ts` (or equivalent): ensure it exposes `isAdmin`. Add a quick role check if missing.
-- `src/components/loans/LoanCard.tsx`: accept an optional `onDelete` (or render an internal `DeleteLoanButton`) shown only when `isAdmin`. Stops link navigation on click. Uses `AlertDialog` + calls `supabase.rpc('admin_delete_loan', { _application_id })`.
-- `src/pages/LoanDetail.tsx`: add the same delete button in the header for admins; on success navigate to `/loans`.
-- New small component: `src/components/loans/DeleteLoanButton.tsx` to keep logic in one place.
-- React Query: invalidate `["loans"]` and any `["loan", id]` keys on success.
+- `src/components/loans/ReverseLoanDialog.tsx` (new): dialog with refund preview + reason input, calls `supabase.rpc('reverse_loan', { _loan_id, _reason })`.
+- `src/pages/LoanDetail.tsx`: render `ReverseLoanDialog` trigger when `user?.role` ∈ {`admin`,`back_office`} and loan is disbursed and not already reversed. Show "Reversed" banner with reason + actor + date when status = `reversed`.
+- `src/pages/Loans.tsx`:
+  - Add `"reversed"` tab + count.
+  - Default filter excludes `status = 'reversed'` from All/Active/Overdue/Pending/Closed.
+- `src/components/loans/LoanStatusBadge.tsx`: add `reversed` variant (muted gray, "Reversed" label).
+- `src/components/dashboard/LoanStatusChart.tsx` and any PAR metric queries: add `.neq('status','reversed')`.
+- React Query: invalidate `["loans"]`, `["loan", id]`, `["dashboard", ...]` on success.
 
 ## Out of scope
 
-- Soft-delete / cancellation flow (not requested).
-- Bulk delete.
-- Reversal/offset entry creation for already-active loans (still forbidden by Ledger Truth rule).
-- Audit-log table for deletes (can be added later if desired).
+- Editing/undoing a reversal (reversals are themselves immutable — would require a second reversal).
+- Partial refunds or custom refund amounts.
+- Per-transaction reversal (always reverses the entire loan).
+- Audit-log UI beyond the reason/actor/date banner on the loan.
+- SMS notification to client on refund (can be added later if desired).
 
-## Risk note
+## Safety / Ledger Truth
 
-Per project memory: ledger and transactional records are immutable. This plan stays compatible with that rule by **refusing deletion** for any loan that has touched the ledger or had any payment activity.
+- Zero deletes of existing rows. All effects are new offsetting transactions.
+- Original disbursement and repayment transactions remain queryable for audit.
+- `reversal_of` link makes it trivial to render the audit trail later.

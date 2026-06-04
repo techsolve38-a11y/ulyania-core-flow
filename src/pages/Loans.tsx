@@ -60,21 +60,24 @@ export default function Loans() {
     const matchesType = typeFilter === "all" || loan.type === typeFilter;
 
     let matchesTab = true;
-    if (activeTab === "active") matchesTab = loan.status === "active";
+    if (activeTab === "all") matchesTab = loan.status !== "reversed";
+    else if (activeTab === "active") matchesTab = loan.status === "active";
     else if (activeTab === "overdue") matchesTab = loan.status === "overdue";
     else if (activeTab === "pending") matchesTab = ["applied", "approved", "pending"].includes(loan.status);
     else if (activeTab === "closed") matchesTab = ["closed", "written-off"].includes(loan.status);
+    else if (activeTab === "reversed") matchesTab = loan.status === "reversed";
 
     return matchesSearch && matchesType && matchesTab;
   });
 
   const getTabCount = (tab: string) =>
     loans.filter((loan) => {
-      if (tab === "all") return true;
+      if (tab === "all") return loan.status !== "reversed";
       if (tab === "active") return loan.status === "active";
       if (tab === "overdue") return loan.status === "overdue";
       if (tab === "pending") return ["applied", "approved", "pending"].includes(loan.status);
       if (tab === "closed") return ["closed", "written-off"].includes(loan.status);
+      if (tab === "reversed") return loan.status === "reversed";
       return true;
     }).length;
 
@@ -101,6 +104,9 @@ export default function Loans() {
           </TabsTrigger>
           <TabsTrigger value="closed" className="gap-1.5">
             Closed <span className="text-xs text-muted-foreground">({getTabCount("closed")})</span>
+          </TabsTrigger>
+          <TabsTrigger value="reversed" className="gap-1.5">
+            Reversed <span className="text-xs text-muted-foreground">({getTabCount("reversed")})</span>
           </TabsTrigger>
         </TabsList>
       </Tabs>

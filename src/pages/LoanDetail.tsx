@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoanStatusBadge } from "@/components/loans/LoanStatusBadge";
 import { DeleteLoanButton } from "@/components/loans/DeleteLoanButton";
+import { ReverseLoanDialog } from "@/components/loans/ReverseLoanDialog";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { Progress } from "@/components/ui/progress";
 import { PostTransactionDialog } from "@/components/suspense/PostTransactionDialog";
@@ -330,8 +331,22 @@ export default function LoanDetail() {
             </p>
           </div>
         </div>
-        <AdminLoanActions loanId={loan.id} source={loan.source} onDeleted={() => navigate("/loans")} />
+        <AdminLoanActions
+          loanId={loan.id}
+          source={loan.source}
+          status={loan.status}
+          clientCode={loan.client_code}
+          disbursedAt={loan.disbursed_at}
+          onDeleted={() => navigate("/loans")}
+        />
       </div>
+
+      {loan.status === "reversed" && (
+        <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+          This loan has been reversed. All ledger entries were offset and any
+          repayments refunded to the client. Original records are preserved for audit.
+        </div>
+      )}
 
 
 
@@ -683,13 +698,33 @@ export default function LoanDetail() {
 function AdminLoanActions({
   loanId,
   source,
+  status,
+  clientCode,
+  disbursedAt,
   onDeleted,
 }: {
   loanId: string;
   source: "loan" | "application";
+  status: string;
+  clientCode: string | null;
+  disbursedAt: string | null;
   onDeleted: () => void;
 }) {
   const { user } = useCurrentUser();
-  if (user?.role !== "admin" || source !== "application") return null;
-  return <DeleteLoanButton applicationId={loanId} variant="full" onDeleted={onDeleted} />;
+  const role = user?.role;
+  const canReverse =
+    (role === "admin" || role === "back_office") &&
+    source === "loan" &&
+    !!disbursedAt &&
+    status !== "reversed";
+  const canDelete = role === "admin" && source === "application";
+
+  if (!canReverse && !canDelete) return null;
+
+  return (
+    <div className="flex items-center gap-2">
+      {canReverse && <ReverseLoanDialog loanId={loanId} clientCode={clientCode} />}
+      {canDelete && <DeleteLoanButton applicationId={loanId} variant="full" onDeleted={onDeleted} />}
+    </div>
+  );
 }

@@ -200,6 +200,9 @@ export type Database = {
           outstanding_principal: number
           principal: number
           processing_fee: number
+          reversal_reason: string | null
+          reversed_at: string | null
+          reversed_by: string | null
           status: string
           total_due: number
           updated_at: string
@@ -219,6 +222,9 @@ export type Database = {
           outstanding_principal?: number
           principal?: number
           processing_fee?: number
+          reversal_reason?: string | null
+          reversed_at?: string | null
+          reversed_by?: string | null
           status?: string
           total_due?: number
           updated_at?: string
@@ -238,6 +244,9 @@ export type Database = {
           outstanding_principal?: number
           principal?: number
           processing_fee?: number
+          reversal_reason?: string | null
+          reversed_at?: string | null
+          reversed_by?: string | null
           status?: string
           total_due?: number
           updated_at?: string
@@ -315,6 +324,7 @@ export type Database = {
           posted_at: string | null
           posted_by: string | null
           rejection_reason: string | null
+          reversal_of: string | null
           reviewed_at: string | null
           reviewed_by: string | null
           running_balance: number
@@ -338,6 +348,7 @@ export type Database = {
           posted_at?: string | null
           posted_by?: string | null
           rejection_reason?: string | null
+          reversal_of?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           running_balance?: number
@@ -361,6 +372,7 @@ export type Database = {
           posted_at?: string | null
           posted_by?: string | null
           rejection_reason?: string | null
+          reversal_of?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           running_balance?: number
@@ -368,7 +380,15 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "transactions_reversal_of_fkey"
+            columns: ["reversal_of"]
+            isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
@@ -430,6 +450,10 @@ export type Database = {
           phone: string
           similarity: number
         }[]
+      }
+      reverse_loan: {
+        Args: { _loan_id: string; _reason: string }
+        Returns: string
       }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
