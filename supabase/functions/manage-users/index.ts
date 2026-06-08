@@ -103,7 +103,22 @@ Deno.serve(async (req) => {
 
     if (action === "delete") {
       const { user_id } = payload;
-      await supabaseAdmin.auth.admin.deleteUser(user_id);
+
+      const { error: rolesErr } = await supabaseAdmin.from("user_roles").delete().eq("user_id", user_id);
+      if (rolesErr) {
+        return new Response(JSON.stringify({ error: `Failed to remove roles: ${rolesErr.message}` }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+
+      const { error: profileErr } = await supabaseAdmin.from("profiles").delete().eq("user_id", user_id);
+      if (profileErr) {
+        return new Response(JSON.stringify({ error: `Failed to remove profile: ${profileErr.message}` }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+
+      const { error: authErr } = await supabaseAdmin.auth.admin.deleteUser(user_id);
+      if (authErr) {
+        return new Response(JSON.stringify({ error: `Failed to remove auth user: ${authErr.message}` }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+
       return new Response(JSON.stringify({ success: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
