@@ -1,22 +1,26 @@
-# Fix: Reverse loan button missing on disbursed loans
+# Fix: deleted users reappear after refresh
 
 ## Root cause
 
-`/loans/:id` uses the **application id**, but `fetchLoan` in `src/pages/LoanDetail.tsx` first does `loans.id = :id`. The loans table has its own primary key, so that misses and the fetcher falls back to `loan_applications`, returning `source: "application"` and `disbursed_at: null`. `AdminLoanActions` then hides the Reverse button because it requires `source === "loan"` and a truthy `disbursedAt`.
+`supabase/functions/manage-users/index.ts` (`action: "delete"`) only deletes the `auth.users` row. The user list in `UsersDialog` is fetched from `public.profiles` (joined with `public.user_roles`), and neither table has an `ON DELETE CASCADE` from `auth.users`. So:
 
-## Change (frontend only, single file)
+- Auth user is gone ✅
+- `profiles` row remains ❌ → shows up in the list again on refresh
+- `user_roles` row remains ❌ → orphaned role grant (security issue)
 
-`src/pages/LoanDetail.tsx` — update `fetchLoan(id)`:
+## Fix
 
-1. Query `loan_applications` by `id` first, selecting `disbursed_loan_id` (and the other fields already used).
-2. If `app.disbursed_loan_id` is set, fetch that row from `loans` and return the existing `source: "loan"` shape (unchanged fields, including `disbursed_at`, `status`, outstanding balances, etc.).
-3. Otherwise, return the existing `source: "application"` shape from the application row.
-4. Keep the current `loans.id = :id` lookup as a final fallback so any direct loan-id URLs still work.
+Update the `delete` branch in `supabase/functions/manage-users/index.ts` to remove the dependent rows explicitly, in this order, using the service-role client (bypasses RLS):
 
-No other files change. Behavior for non-disbursed applications, the LoanCard navigation, the Delete button, and the Reverse RPC call (which already passes the loan id) all stay the same — the dialog already receives `loanId` from `loan.id`, which will now correctly be the `loans.id` for disbursed loans.
+1. `supabase.from("user_roles").delete().eq("user_id", user_id)`
+2. `supabase.from("profiles").delete().eq("user_id", user_id)`
+3. `supabase.auth.admin.deleteUser(user_id)` (last, so a failure here still leaves auth intact to retry)
 
-## Verification
+Surface any error from these calls in the JSON response instead of swallowing it, so the dialog shows a real toast on failure.
 
-- Open `/loans/43d1746e-...` as admin → header shows "Reverse loan" button next to other actions; status badge shows "Active".
-- Open an `applied`/`approved` application → no Reverse button, Delete button still shows.
-- Reverse confirmation succeeds and the page re-renders with the "Reversed" banner.
+No schema migration, no frontend changes. `UsersDialog.removeUser` already calls `onUsersChanged()` which refetches — once the profile row is gone, the user will disappear from the list.
+
+## Out of scope
+
+- Adding FK cascades from `auth.users` (we avoid touching the `auth` schema).
+- Cleaning up historical orphaned `profiles` / `user_roles` rows from prior failed deletes — can be done as a one-off if you confirm you want it.
