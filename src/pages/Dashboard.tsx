@@ -69,7 +69,7 @@ export default function Dashboard() {
         supabase.from("loan_applications").select("id", { count: "exact", head: true }).in("status", ["applied", "pending", "under_review"]),
         supabase.from("loan_applications").select("id", { count: "exact", head: true }).gte("created_at", todayStart.toISOString()),
         supabase.from("transactions").select("credit, transaction_date, match_status").gte("transaction_date", todayStart.toISOString()),
-        supabase.from("transactions").select("credit").gte("transaction_date", thirtyAgo.toISOString()).eq("match_status", "matched"),
+        supabase.from("transactions").select("credit").gte("transaction_date", thirtyAgo.toISOString()).in("match_status", ["matched", "posted"]),
         supabase.from("loans").select("principal").gte("disbursed_at", todayStart.toISOString()),
         supabase.from("loans").select("id", { count: "exact", head: true }).eq("status", "overdue").gte("updated_at", todayStart.toISOString()),
       ]);
@@ -88,7 +88,7 @@ export default function Dashboard() {
       const collected30 = (txMonthRes.data ?? []).reduce((s, t: any) => s + Number(t.credit || 0), 0);
       const disbursedToday = (loansTodayRes.data ?? []).reduce((s, l: any) => s + Number(l.principal || 0), 0);
       const collectedToday = (txTodayRes.data ?? [])
-        .filter((t: any) => t.match_status === "matched")
+        .filter((t: any) => ["matched", "posted"].includes(t.match_status))
         .reduce((s, t: any) => s + Number(t.credit || 0), 0);
 
       return {
