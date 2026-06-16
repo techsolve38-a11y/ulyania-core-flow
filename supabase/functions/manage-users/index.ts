@@ -43,7 +43,8 @@ Deno.serve(async (req) => {
     if (action === "create") {
       const { email, password, full_name, phone, role } = payload;
 
-      // Create auth user
+      // Try to create the auth user.
+      let userId: string | null = null;
       const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({
         email,
         password,
@@ -52,42 +53,79 @@ Deno.serve(async (req) => {
       });
 
       if (createError) {
-        return new Response(JSON.stringify({ error: createError.message }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        // Recover if the email already exists in auth (orphan from a prior partial create/delete).
+        const msg = (createError.message || "").toLowerCase();
+        const alreadyExists = msg.includes("already") || msg.includes("registered") || msg.includes("exists");
+        if (alreadyExists) {
+          // Find the existing auth user by email (paged scan; small tenants).
+          let page = 1;
+          while (page < 20 && !userId) {
+            const { data: list } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
+            const match = list?.users?.find((u: any) => (u.email || "").toLowerCase() === email.toLowerCase());
+            if (match) { userId = match.id; break; }
+            if (!list?.users?.length || list.users.length < 200) break;
+            page++;
+          }
+          if (!userId) {
+            return new Response(JSON.stringify({ error: createError.message }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          }
+          // Update password & metadata to the values just submitted.
+          await supabaseAdmin.auth.admin.updateUserById(userId, { password, user_metadata: { full_name } });
+        } else {
+          return new Response(JSON.stringify({ error: createError.message }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+      } else {
+        userId = newUser.user.id;
       }
 
-      // Create profile
-      await supabaseAdmin.from("profiles").insert({
-        user_id: newUser.user.id,
-        full_name,
-        phone: phone || null,
-      });
+      // Upsert profile (idempotent).
+      await supabaseAdmin.from("profiles").upsert(
+        { user_id: userId, full_name, phone: phone || null },
+        { onConflict: "user_id" }
+      );
 
-      // Assign role
-      await supabaseAdmin.from("user_roles").insert({
-        user_id: newUser.user.id,
-        role,
-      });
+      // Upsert role (idempotent).
+      const { data: existingRole } = await supabaseAdmin.from("user_roles").select("id").eq("user_id", userId).maybeSingle();
+      if (existingRole) {
+        await supabaseAdmin.from("user_roles").update({ role }).eq("user_id", userId);
+      } else {
+        await supabaseAdmin.from("user_roles").insert({ user_id: userId, role });
+      }
 
-      return new Response(JSON.stringify({ success: true, user_id: newUser.user.id }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ success: true, user_id: userId }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     if (action === "list") {
+      // Pull all auth users so orphans (missing profile/role) are still visible and manageable.
+      const authUsers: any[] = [];
+      let page = 1;
+      while (page < 20) {
+        const { data } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
+        if (!data?.users?.length) break;
+        authUsers.push(...data.users);
+        if (data.users.length < 200) break;
+        page++;
+      }
+
       const { data: profiles } = await supabaseAdmin.from("profiles").select("*");
       const { data: roles } = await supabaseAdmin.from("user_roles").select("*");
 
-      const users = (profiles || []).map(p => {
-        const userRole = roles?.find(r => r.user_id === p.user_id);
+      const users = authUsers.map((u) => {
+        const p = profiles?.find((x) => x.user_id === u.id);
+        const r = roles?.find((x) => x.user_id === u.id);
+        const name = p?.full_name || u.user_metadata?.full_name || u.email || "Unknown";
         return {
-          id: p.user_id,
-          name: p.full_name || "Unknown",
-          role: userRole?.role || "field_officer",
-          initials: (p.full_name || "U").split(" ").map((n: string) => n[0]).join("").toUpperCase().slice(0, 2),
-          phone: p.phone,
+          id: u.id,
+          name,
+          role: r?.role || "field_officer",
+          initials: name.split(" ").map((n: string) => n[0]).join("").toUpperCase().slice(0, 2),
+          phone: p?.phone || null,
         };
       });
 
       return new Response(JSON.stringify({ users }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
+
 
     if (action === "update_role") {
       const { user_id, role } = payload;
