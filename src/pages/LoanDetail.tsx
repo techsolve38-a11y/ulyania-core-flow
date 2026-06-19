@@ -190,6 +190,51 @@ export default function LoanDetail() {
     enabled: !!loan?.client_id,
   });
 
+  const { data: repayments = [] } = useQuery({
+    queryKey: ["repayment-history", loan?.id],
+    queryFn: async () => {
+      const { data: txs, error } = await supabase
+        .from("transactions")
+        .select("id, transaction_date, description, credit, debit, allocation, posted_by, reversal_of, match_status")
+        .eq("loan_id", loan!.id)
+        .order("transaction_date", { ascending: false });
+      if (error) throw error;
+      const rows = (txs || []).filter((t: any) => Number(t.credit) > 0);
+      const reversedIds = new Set(
+        (txs || []).filter((t: any) => t.reversal_of).map((t: any) => t.reversal_of)
+      );
+      const posterIds = Array.from(new Set(rows.map((r: any) => r.posted_by).filter(Boolean)));
+      let posters: Record<string, string> = {};
+      if (posterIds.length) {
+        const { data: profs } = await supabase
+          .from("profiles")
+          .select("user_id, full_name")
+          .in("user_id", posterIds);
+        posters = Object.fromEntries((profs || []).map((p: any) => [p.user_id, p.full_name]));
+      }
+      return rows.map((r: any) => ({
+        ...r,
+        reversed: reversedIds.has(r.id) || !!r.reversal_of,
+        posted_by_name: r.posted_by ? (posters[r.posted_by] || "—") : "—",
+      }));
+    },
+    enabled: !!loan?.id && loan?.source === "loan",
+  });
+
+  // Live updates on transactions for this loan
+  useEffect(() => {
+    if (!loan?.id || loan.source !== "loan") return;
+    const channel = supabase
+      .channel(`loan-tx-${loan.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "transactions", filter: `loan_id=eq.${loan.id}` },
+        () => queryClient.invalidateQueries({ queryKey: ["repayment-history", loan.id] })
+      )
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [loan?.id, loan?.source, queryClient]);
+
   // For posting a payment, we synthesize a pending transaction the user can post via PostTransactionDialog
   const [pendingTx, setPendingTx] = useState<any>(null);
 
