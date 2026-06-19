@@ -158,18 +158,30 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
       const newPrincipal = Math.max(0, Number(loan.outstanding_principal) - allocation.principal);
       const closed = newPenalty + newInterest + newPrincipal < 0.01;
 
+      // Build description that surfaces ref + date in the repayment history
+      const parts: string[] = [];
+      if (parsed?.mpesa_code) parts.push(`Ref ${parsed.mpesa_code}`);
+      if (parsed?.transaction_date) {
+        const d = new Date(parsed.transaction_date);
+        if (!isNaN(d.getTime())) parts.push(d.toLocaleString("en-KE", { dateStyle: "short", timeStyle: "short" }));
+      }
+      const summary = parsed?.raw_summary || text.trim().slice(0, 200);
+      const description = parts.length ? `${parts.join(" • ")} — ${summary}` : summary;
+
       // Insert transaction first
       const { error: txErr } = await supabase
         .from("transactions")
         .insert({
           transaction_date: parsed?.transaction_date || new Date().toISOString(),
-          description: parsed?.raw_summary || text.trim().slice(0, 200),
+          description,
           credit: amount,
           debit: 0,
           running_balance: 0,
           match_status: "posted",
           match_confidence: 1,
-          match_reason: "Posted via Paste Payment SMS tool",
+          match_reason: parsed?.mpesa_code
+            ? `Posted via Paste Payment SMS tool (Ref ${parsed.mpesa_code})`
+            : "Posted via Paste Payment SMS tool",
           client_id: clientId,
           loan_id: loanId,
           allocation: { ...allocation, unallocated },

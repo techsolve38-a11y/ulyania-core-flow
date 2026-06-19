@@ -31,13 +31,13 @@ interface Candidate {
   reason: string;
 }
 
-const PARSE_PROMPT = `You extract payment data from notification messages (M-Pesa, bank SMS, etc.).
+const PARSE_PROMPT = `You extract payment data from Kenyan payment notification messages (M-Pesa, Equity, KCB, Co-op, Absa, etc.).
 Return ONLY a JSON object with these fields:
 - amount: number (KES, no commas), or null if not found
 - phone: string in 254XXXXXXXXX format if a Kenyan phone is present, else null
 - sender_name: string (the payer's name in the message) or null
-- mpesa_code: string (e.g. "SGH7K8L9MN") or null
-- transaction_date: ISO 8601 string if a date/time is present, else null
+- mpesa_code: string — the transaction reference / confirmation code. For M-Pesa this is the 10-character alphanumeric code at the start of the message (e.g. "SGH7K8L9MN", "TI4ABCD123"). For bank alerts use the reference/transaction ID (e.g. "Ref: FT24...", "Txn ID 9876"). Return null only if truly absent.
+- transaction_date: ISO 8601 string (YYYY-MM-DDTHH:mm:ss) of when the payment occurred. Parse Kenyan formats like "19/6/26 at 10:32 AM" or "19-Jun-2026 10:32" into ISO. Assume year 20YY for two-digit years and Africa/Nairobi timezone. Return null only if no date/time is present.
 - raw_summary: one short sentence describing the transaction
 
 Do not include any commentary. Respond with JSON only.`;
