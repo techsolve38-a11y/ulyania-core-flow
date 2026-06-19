@@ -26,6 +26,9 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { Progress } from "@/components/ui/progress";
 import { PostTransactionDialog } from "@/components/suspense/PostTransactionDialog";
 import { DisburseLoanDialog } from "@/components/loans/DisburseLoanDialog";
+import { AddManualRepaymentDialog } from "@/components/loans/AddManualRepaymentDialog";
+import { Badge } from "@/components/ui/badge";
+import { Plus, History } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -150,6 +153,7 @@ export default function LoanDetail() {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [acting, setActing] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
 
   const { data: loan, isLoading } = useQuery({
     queryKey: ["loan-detail", id],
