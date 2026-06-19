@@ -1,48 +1,25 @@
 ## Problem
 
-Two independent bugs are stopping the dashboard from updating:
+On the loan detail page, the repayment schedule for any disbursed loan always shows **4 weekly installments**, even when the original application was a 6-week (or 2-week) MSME loan.
 
-1. **Realtime is not enabled** for `loans`, `transactions`, `loan_applications`, or `clients`. The dashboard subscribes to live changes on those tables, but the database publication `supabase_realtime` currently contains **zero tables**, so the subscription never fires and metrics never auto-refresh after you record a payment or disburse a loan.
+## Root cause
 
-2. **"Collected" metrics filter on the wrong status.** `Dashboard.tsx` counts a payment only when `match_status = 'matched'`. But:
-   - Field-recorded cash collections are inserted as `pending_approval`.
-   - Back-office approvals (`PostTransactionDialog`) save them as `posted`.
-   - `matched` only comes from the bank-statement auto-matcher.
+`src/pages/LoanDetail.tsx` builds the schedule from `loan.duration_weeks` (line 278), falling back to `4` if null.
 
-   So manually recorded/approved payments never show in **Collected (30d)** or **Collected Today**, even after a hard refresh.
+When the loan is disbursed, the page reads from the `loans` table — but that table does **not** store `loan_type` or `duration_weeks`. In `toLoanView` (lines 72, 76) both fields are hardcoded to `null`, so the schedule always falls back to 4 weeks and the loan-type chip never shows.
 
-Disbursements show up in `Today's Summary → Disbursed` correctly on a hard refresh (the query reads `loans.disbursed_at`), but without Realtime they don't appear until you reload.
+Only the un-disbursed application path correctly carries `duration_weeks` through (line 115).
 
 ## Fix
 
-**Migration**
+In `fetchLoan` (`src/pages/LoanDetail.tsx`), when a disbursed loan is returned, also pull `loan_type` and `duration_weeks` from the originating `loan_applications` row (via `loan_application_id`) and pass them into `toLoanView`.
 
-Add the four tables to the Realtime publication and set `REPLICA IDENTITY FULL` so updates carry old/new rows:
+Concretely:
+1. Change `toLoanView` to accept an optional `app` param and copy `loan_type` / `duration_weeks` from it.
+2. In both places that call `toLoanView` (the app→loan lookup, and the direct loans.id fallback at line 122+), fetch the parent application (already available in the first branch as `app`; in the fallback branch, query `loan_applications` by `disbursed_loan_id = loan.id`) and pass it in.
 
-```sql
-ALTER TABLE public.loans REPLICA IDENTITY FULL;
-ALTER TABLE public.transactions REPLICA IDENTITY FULL;
-ALTER TABLE public.loan_applications REPLICA IDENTITY FULL;
-ALTER TABLE public.clients REPLICA IDENTITY FULL;
+No DB schema change is needed — `loan_applications.duration_weeks` already exists and is set at application time.
 
-ALTER PUBLICATION supabase_realtime ADD TABLE public.loans;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.transactions;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.loan_applications;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.clients;
-```
+## Verification
 
-**`src/pages/Dashboard.tsx`**
-
-- In the `metrics` query, treat both `posted` and `matched` credits as collections (exclude `pending_approval` and `rejected`):
-  - `txMonthRes`: change `.eq("match_status", "matched")` → `.in("match_status", ["matched", "posted"])`.
-  - `collectedToday`: change the in-memory filter from `t.match_status === "matched"` → `["matched","posted"].includes(t.match_status)`.
-- Also exclude reversed loans from `activePortfolio` aggregation (defensive — already filtered by status).
-
-No other files change. After this:
-- Disbursing a loan triggers Realtime → dashboard re-queries → `Disbursed Today` and `Active Portfolio` update immediately.
-- A back-office "Post" on a cash collection flips `match_status` to `posted` → counted in Collected (30d) and Collected Today, and Realtime refreshes the cards.
-- Field-officer submissions stay in `pending_approval` and intentionally do NOT inflate collections until approved (preserves ledger truth).
-
-## Note on pending collections
-
-Field-recorded cash that hasn't been approved yet still won't appear in "Collected" — that's by design per the ledger-truth rule. If you'd like a separate **"Pending approval (KES X)"** tile on the dashboard so officers can see their submissions are queued, say the word and I'll add it.
+After the change, open a 6-week MSME loan that has been disbursed and confirm the "Repayment schedule" section shows **6 weekly installments** of `total_due / 6`, and the loan-type chip renders.
