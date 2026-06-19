@@ -780,6 +780,26 @@ export default function LoanDetail() {
         </div>
       </div>
 
+      {loan.source === "loan" && (
+        <AddManualRepaymentDialog
+          loan={{
+            id: loan.id,
+            client_id: loan.client_id,
+            status: loan.status,
+            outstanding_principal: loan.outstanding_principal,
+            outstanding_interest: loan.outstanding_interest,
+            outstanding_penalty: loan.outstanding_penalty,
+          }}
+          open={manualOpen}
+          onOpenChange={setManualOpen}
+          onPosted={() => {
+            queryClient.invalidateQueries({ queryKey: ["loan-detail", id] });
+            queryClient.invalidateQueries({ queryKey: ["repayment-history", loan.id] });
+            queryClient.invalidateQueries({ queryKey: ["loans"] });
+          }}
+        />
+      )}
+
       {pendingTx && (
         <PostTransactionDialog
           transaction={pendingTx}
