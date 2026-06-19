@@ -57,7 +57,7 @@ interface LoanView {
 }
 
 async function fetchLoan(id: string): Promise<LoanView | null> {
-  const toLoanView = (loan: any): LoanView => ({
+  const toLoanView = (loan: any, app?: any): LoanView => ({
     id: loan.id,
     client_id: loan.client_id,
     client_code: loan.client_code,
@@ -69,11 +69,11 @@ async function fetchLoan(id: string): Promise<LoanView | null> {
     outstanding_principal: Number(loan.outstanding_principal),
     outstanding_interest: Number(loan.outstanding_interest),
     outstanding_penalty: Number(loan.outstanding_penalty),
-    loan_type: null,
+    loan_type: app?.loan_type ?? null,
     disbursed_at: loan.disbursed_at,
     due_date: loan.due_date,
     created_at: loan.created_at,
-    duration_weeks: null,
+    duration_weeks: app?.duration_weeks ?? null,
     rejection_reason: null,
     source: "loan",
   });
@@ -92,8 +92,9 @@ async function fetchLoan(id: string): Promise<LoanView | null> {
       .select("*")
       .eq("id", app.disbursed_loan_id)
       .maybeSingle();
-    if (loan) return toLoanView(loan);
+    if (loan) return toLoanView(loan, app);
   }
+
 
   if (app) {
     return {
