@@ -7,6 +7,8 @@ import { RecentActivity } from "@/components/dashboard/RecentActivity";
 import { CollectionsOverview } from "@/components/dashboard/CollectionsOverview";
 import { supabase } from "@/integrations/supabase/client";
 import { RecordCashCollectionDialog } from "@/components/collections/RecordCashCollectionDialog";
+import { PastePaymentDialog } from "@/components/payments/PastePaymentDialog";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 const fmtKES = (n: number) =>
   `KES ${Math.round(n).toLocaleString("en-KE")}`;
@@ -16,6 +18,8 @@ export default function Dashboard() {
   const [userRole, setUserRole] = useState("");
   const [userInitials, setUserInitials] = useState("");
   const queryClient = useQueryClient();
+  const { user: currentUser } = useCurrentUser();
+  const canPostPayments = currentUser?.role === "admin" || currentUser?.role === "back_office";
 
   useEffect(() => {
     const loadUser = async () => {
@@ -114,7 +118,12 @@ export default function Dashboard() {
             Welcome back, {userName || "..."} • {userRole || "Loading..."}
           </p>
         </div>
-        <RecordCashCollectionDialog />
+        <div className="flex flex-wrap gap-2">
+          {canPostPayments && (
+            <PastePaymentDialog onPosted={() => queryClient.invalidateQueries({ queryKey: ["dashboard"] })} />
+          )}
+          <RecordCashCollectionDialog />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

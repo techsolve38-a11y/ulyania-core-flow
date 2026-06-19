@@ -1,0 +1,342 @@
+import { useEffect, useState } from "react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Loader2, Sparkles, MessageSquareText } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+
+interface Parsed {
+  amount: number | null;
+  phone: string | null;
+  sender_name: string | null;
+  mpesa_code: string | null;
+  transaction_date: string | null;
+  raw_summary: string;
+}
+
+interface Candidate {
+  client_id: string;
+  client_name: string;
+  client_code: string;
+  loan_id: string | null;
+  outstanding: number;
+  allocation: { penalty: number; interest: number; principal: number; unallocated: number } | null;
+  reason: string;
+}
+
+interface ClientOpt { id: string; name: string; client_code: string; }
+interface LoanOpt {
+  id: string;
+  outstanding_principal: number;
+  outstanding_interest: number;
+  outstanding_penalty: number;
+  status: string;
+}
+
+interface Props {
+  trigger?: React.ReactNode;
+  onPosted?: () => void;
+}
+
+export function PastePaymentDialog({ trigger, onPosted }: Props) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [parsing, setParsing] = useState(false);
+  const [parsed, setParsed] = useState<Parsed | null>(null);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+
+  const [clients, setClients] = useState<ClientOpt[]>([]);
+  const [clientId, setClientId] = useState<string | null>(null);
+  const [loans, setLoans] = useState<LoanOpt[]>([]);
+  const [loanId, setLoanId] = useState<string | null>(null);
+  const [amount, setAmount] = useState<number>(0);
+  const [allocation, setAllocation] = useState({ penalty: 0, interest: 0, principal: 0 });
+  const [submitting, setSubmitting] = useState(false);
+
+  const reset = () => {
+    setText(""); setParsed(null); setCandidates([]);
+    setClientId(null); setLoanId(null); setLoans([]);
+    setAmount(0); setAllocation({ penalty: 0, interest: 0, principal: 0 });
+  };
+
+  useEffect(() => { if (!open) reset(); }, [open]);
+
+  // Lazy-load client list once parsed (so manual pick works)
+  useEffect(() => {
+    if (!parsed) return;
+    supabase.from("clients").select("id, name, client_code").order("name").then(({ data }) => {
+      setClients((data || []) as ClientOpt[]);
+    });
+  }, [parsed]);
+
+  // Load loans whenever client changes
+  useEffect(() => {
+    if (!clientId) { setLoans([]); return; }
+    supabase.from("loans")
+      .select("id, outstanding_principal, outstanding_interest, outstanding_penalty, status")
+      .eq("client_id", clientId)
+      .in("status", ["active", "overdue"])
+      .order("due_date", { ascending: true })
+      .then(({ data }) => {
+        const list = (data || []) as LoanOpt[];
+        setLoans(list);
+        if (list.length === 1 && !loanId) setLoanId(list[0].id);
+      });
+  }, [clientId]);
+
+  // Recompute strict P/I/P allocation when loan or amount changes
+  useEffect(() => {
+    const loan = loans.find((l) => l.id === loanId);
+    if (!loan) return;
+    let remaining = amount;
+    const penalty = Math.min(remaining, Number(loan.outstanding_penalty)); remaining -= penalty;
+    const interest = Math.min(remaining, Number(loan.outstanding_interest)); remaining -= interest;
+    const principal = Math.min(remaining, Number(loan.outstanding_principal));
+    setAllocation({ penalty, interest, principal });
+  }, [loanId, amount, loans]);
+
+  const handleParse = async () => {
+    if (text.trim().length < 10) { toast.error("Paste a longer message"); return; }
+    setParsing(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("parse-payment-sms", {
+        body: { text: text.trim() },
+      });
+      if (error) throw error;
+      const res = data as { parsed: Parsed; candidates: Candidate[] };
+      setParsed(res.parsed);
+      setCandidates(res.candidates || []);
+      setAmount(Number(res.parsed.amount || 0));
+
+      // Auto-pick if exactly one candidate with a loan
+      const usable = (res.candidates || []).filter((c) => c.loan_id);
+      if (usable.length === 1) {
+        setClientId(usable[0].client_id);
+        setLoanId(usable[0].loan_id);
+        if (usable[0].allocation) {
+          setAllocation({
+            penalty: usable[0].allocation.penalty,
+            interest: usable[0].allocation.interest,
+            principal: usable[0].allocation.principal,
+          });
+        }
+      } else if (res.candidates?.length === 1) {
+        setClientId(res.candidates[0].client_id);
+      }
+
+      if (!res.parsed.amount) {
+        toast.warning("Couldn't read an amount — please enter it manually");
+      }
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to parse message");
+    } finally {
+      setParsing(false);
+    }
+  };
+
+  const totalAlloc = allocation.penalty + allocation.interest + allocation.principal;
+  const unallocated = Math.max(0, amount - totalAlloc);
+
+  const handlePost = async () => {
+    if (!clientId || !loanId) { toast.error("Select a client and loan"); return; }
+    if (!amount || amount <= 0) { toast.error("Enter a payment amount"); return; }
+    if (totalAlloc > amount + 0.01) { toast.error("Allocation exceeds amount"); return; }
+    const loan = loans.find((l) => l.id === loanId);
+    if (!loan) return;
+
+    setSubmitting(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+
+      const newPenalty = Math.max(0, Number(loan.outstanding_penalty) - allocation.penalty);
+      const newInterest = Math.max(0, Number(loan.outstanding_interest) - allocation.interest);
+      const newPrincipal = Math.max(0, Number(loan.outstanding_principal) - allocation.principal);
+      const closed = newPenalty + newInterest + newPrincipal < 0.01;
+
+      // Insert transaction first
+      const { error: txErr } = await supabase
+        .from("transactions")
+        .insert({
+          transaction_date: parsed?.transaction_date || new Date().toISOString(),
+          description: parsed?.raw_summary || text.trim().slice(0, 200),
+          credit: amount,
+          debit: 0,
+          running_balance: 0,
+          match_status: "posted",
+          match_confidence: 1,
+          match_reason: "Posted via Paste Payment SMS tool",
+          client_id: clientId,
+          loan_id: loanId,
+          allocation: { ...allocation, unallocated },
+          created_by: user?.id ?? null,
+          posted_at: new Date().toISOString(),
+          posted_by: user?.id ?? null,
+        });
+      if (txErr) throw txErr;
+
+      const { error: loanErr } = await supabase
+        .from("loans")
+        .update({
+          outstanding_penalty: newPenalty,
+          outstanding_interest: newInterest,
+          outstanding_principal: newPrincipal,
+          status: closed ? "closed" : loan.status,
+        })
+        .eq("id", loanId);
+      if (loanErr) throw loanErr;
+
+      toast.success(closed ? "Posted — loan fully repaid 🎉" : "Payment posted");
+      setOpen(false);
+      onPosted?.();
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to post");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        {trigger ?? (
+          <Button variant="outline">
+            <MessageSquareText className="w-4 h-4 mr-2" />
+            Paste Payment SMS
+          </Button>
+        )}
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-primary" />
+            AI Paste Payment
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          <div>
+            <Label className="text-xs">Paste M-Pesa / bank notification</Label>
+            <Textarea
+              rows={5}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="e.g. SGH7K8L9MN Confirmed. KSh 5,000 received from JOHN DOE 0712345678 on 19/6/26 at 10:32 AM. New balance is..."
+              disabled={parsing || submitting}
+            />
+            <div className="flex justify-end mt-2">
+              <Button onClick={handleParse} disabled={parsing || !text.trim()} size="sm">
+                {parsing && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+                {parsed ? "Re-parse" : "Parse with AI"}
+              </Button>
+            </div>
+          </div>
+
+          {parsed && (
+            <>
+              <div className="rounded-md border border-border bg-muted/30 p-3 space-y-1 text-xs">
+                <div className="flex flex-wrap gap-2">
+                  {parsed.amount != null && <Badge variant="default">KES {Number(parsed.amount).toLocaleString()}</Badge>}
+                  {parsed.phone && <Badge variant="secondary">{parsed.phone}</Badge>}
+                  {parsed.sender_name && <Badge variant="secondary">{parsed.sender_name}</Badge>}
+                  {parsed.mpesa_code && <Badge variant="outline">{parsed.mpesa_code}</Badge>}
+                </div>
+                <p className="text-muted-foreground pt-1">{parsed.raw_summary}</p>
+                {candidates.length === 0 && (
+                  <p className="text-warning">No matching client found — pick one manually.</p>
+                )}
+                {candidates.length > 1 && (
+                  <p className="text-warning">{candidates.length} possible clients — confirm the right one.</p>
+                )}
+              </div>
+
+              <div>
+                <Label className="text-xs">Client</Label>
+                <Select value={clientId || ""} onValueChange={(v) => { setClientId(v); setLoanId(null); }}>
+                  <SelectTrigger><SelectValue placeholder="Select client" /></SelectTrigger>
+                  <SelectContent>
+                    {candidates.map((c) => (
+                      <SelectItem key={c.client_id} value={c.client_id}>
+                        ⭐ {c.client_name} ({c.client_code}) — {c.reason}
+                      </SelectItem>
+                    ))}
+                    {clients
+                      .filter((c) => !candidates.find((cd) => cd.client_id === c.id))
+                      .map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name} ({c.client_code})
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label className="text-xs">Loan</Label>
+                <Select value={loanId || ""} onValueChange={setLoanId} disabled={!clientId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={loans.length ? "Select loan" : "No active loans"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {loans.map((l) => (
+                      <SelectItem key={l.id} value={l.id}>
+                        {l.status} • outstanding KES{" "}
+                        {(Number(l.outstanding_penalty) + Number(l.outstanding_interest) + Number(l.outstanding_principal)).toLocaleString()}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label className="text-xs">Amount (KES)</Label>
+                <Input
+                  type="number"
+                  value={amount || ""}
+                  onChange={(e) => setAmount(Number(e.target.value) || 0)}
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <Label className="text-xs">Penalty</Label>
+                  <Input type="number" value={allocation.penalty}
+                    onChange={(e) => setAllocation((a) => ({ ...a, penalty: Number(e.target.value) || 0 }))} />
+                </div>
+                <div>
+                  <Label className="text-xs">Interest</Label>
+                  <Input type="number" value={allocation.interest}
+                    onChange={(e) => setAllocation((a) => ({ ...a, interest: Number(e.target.value) || 0 }))} />
+                </div>
+                <div>
+                  <Label className="text-xs">Principal</Label>
+                  <Input type="number" value={allocation.principal}
+                    onChange={(e) => setAllocation((a) => ({ ...a, principal: Number(e.target.value) || 0 }))} />
+                </div>
+              </div>
+
+              <div className="text-xs text-muted-foreground flex justify-between">
+                <span>Allocated: KES {totalAlloc.toLocaleString()}</span>
+                <span className={unallocated > 0.01 ? "text-warning" : ""}>
+                  Unallocated: KES {unallocated.toLocaleString()}
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button onClick={handlePost} disabled={submitting || !parsed || !loanId}>
+            {submitting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+            Post Payment
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -15,6 +15,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { format } from "date-fns";
 import { toast } from "sonner";
+import { PastePaymentDialog } from "@/components/payments/PastePaymentDialog";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 interface SuspenseTx {
   id: string;
@@ -39,6 +41,8 @@ export default function Suspense() {
   const [rejectTarget, setRejectTarget] = useState<SuspenseTx | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [tab, setTab] = useState<TabKey>("pending_approval");
+  const { user: currentUser } = useCurrentUser();
+  const canPostPayments = currentUser?.role === "admin" || currentUser?.role === "back_office";
 
   const { data: transactions, isLoading, refetch } = useQuery({
     queryKey: ["suspense", tab],
@@ -90,11 +94,14 @@ export default function Suspense() {
 
   return (
     <div className="space-y-6">
-      <div className="page-header">
-        <h1 className="page-title">Transaction Review</h1>
-        <p className="page-subtitle">
-          Approve field collections, confirm auto-matches, and resolve unmatched transactions
-        </p>
+      <div className="page-header flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div>
+          <h1 className="page-title">Transaction Review</h1>
+          <p className="page-subtitle">
+            Approve field collections, confirm auto-matches, and resolve unmatched transactions
+          </p>
+        </div>
+        {canPostPayments && <PastePaymentDialog onPosted={() => refetch()} />}
       </div>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)}>
