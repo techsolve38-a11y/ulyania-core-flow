@@ -538,7 +538,82 @@ export default function LoanDetail() {
               </div>
             </CardContent>
           </Card>
+
+          {loan.source === "loan" && (
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                <CardTitle className="flex items-center gap-2">
+                  <History className="w-5 h-5" />
+                  Repayment History
+                </CardTitle>
+                {canModify && (
+                  <Button size="sm" variant="outline" onClick={() => setManualOpen(true)}>
+                    <Plus className="w-4 h-4 mr-1" />
+                    Add Repayment
+                  </Button>
+                )}
+              </CardHeader>
+              <CardContent>
+                {repayments.length === 0 ? (
+                  <p className="text-sm text-muted-foreground py-4 text-center">
+                    No repayments recorded yet.
+                  </p>
+                ) : (
+                  <div className="rounded-md border border-border overflow-hidden">
+                    <table className="w-full text-sm">
+                      <thead className="bg-muted/50 text-muted-foreground">
+                        <tr>
+                          <th className="text-left px-3 py-2 font-medium">Date</th>
+                          <th className="text-right px-3 py-2 font-medium">Amount</th>
+                          <th className="text-left px-3 py-2 font-medium">M-Pesa Code</th>
+                          <th className="text-left px-3 py-2 font-medium">Posted By</th>
+                          <th className="text-left px-3 py-2 font-medium">Reference</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {repayments.map((r: any) => {
+                          const codeMatch = (r.description || "").match(/\b[A-Z0-9]{8,12}\b/);
+                          const isManual = (r.description || "").toLowerCase().startsWith("manual");
+                          return (
+                            <tr key={r.id} className={`border-t border-border ${r.reversed ? "opacity-50" : ""}`}>
+                              <td className="px-3 py-2">{new Date(r.transaction_date).toLocaleDateString()}</td>
+                              <td className="px-3 py-2 text-right font-medium">
+                                KES {Number(r.credit).toLocaleString()}
+                              </td>
+                              <td className="px-3 py-2 font-mono text-xs">{codeMatch?.[0] || "—"}</td>
+                              <td className="px-3 py-2">{r.posted_by_name}</td>
+                              <td className="px-3 py-2">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  {isManual && <Badge variant="secondary" className="text-[10px]">Manual</Badge>}
+                                  {r.reversed && <Badge variant="destructive" className="text-[10px]">Reversed</Badge>}
+                                  <span className="text-xs text-muted-foreground truncate max-w-[180px]">
+                                    {r.description}
+                                  </span>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                        <tr className="border-t border-border bg-muted/30 font-semibold">
+                          <td className="px-3 py-2">Total repaid</td>
+                          <td className="px-3 py-2 text-right">
+                            KES {repayments
+                              .filter((r: any) => !r.reversed)
+                              .reduce((s: number, r: any) => s + Number(r.credit || 0), 0)
+                              .toLocaleString()}
+                          </td>
+                          <td colSpan={3} />
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
         </div>
+
+
 
         <div className="space-y-6">
           {client && (
