@@ -125,7 +125,15 @@ async function fetchLoan(id: string): Promise<LoanView | null> {
     .select("*")
     .eq("id", id)
     .maybeSingle();
-  if (loan) return toLoanView(loan);
+  if (loan) {
+    const { data: parentApp } = await supabase
+      .from("loan_applications")
+      .select("loan_type, duration_weeks")
+      .eq("disbursed_loan_id", loan.id)
+      .maybeSingle();
+    return toLoanView(loan, parentApp);
+  }
+
 
   return null;
 }
