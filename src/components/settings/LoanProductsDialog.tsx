@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,7 @@ interface LoanProductsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   products: LoanProduct[];
-  onSave: (products: LoanProduct[]) => void;
+  onSave: (products: LoanProduct[]) => void | Promise<void>;
 }
 
 export function LoanProductsDialog({ open, onOpenChange, products, onSave }: LoanProductsDialogProps) {
@@ -26,6 +26,11 @@ export function LoanProductsDialog({ open, onOpenChange, products, onSave }: Loa
   const [newName, setNewName] = useState("");
   const [newRate, setNewRate] = useState(20);
   const [newRepayment, setNewRepayment] = useState("weekly");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) setEditedProducts(products);
+  }, [open, products]);
 
   const addProduct = () => {
     if (!newName.trim()) return;
@@ -52,9 +57,14 @@ export function LoanProductsDialog({ open, onOpenChange, products, onSave }: Loa
     ));
   };
 
-  const handleSave = () => {
-    onSave(editedProducts);
-    onOpenChange(false);
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await onSave(editedProducts);
+      onOpenChange(false);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -145,7 +155,9 @@ export function LoanProductsDialog({ open, onOpenChange, products, onSave }: Loa
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleSave}>Save Products</Button>
+          <Button onClick={handleSave} disabled={saving}>
+            {saving ? "Saving..." : "Save Products"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

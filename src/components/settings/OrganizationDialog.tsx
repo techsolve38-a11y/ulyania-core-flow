@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,13 @@ interface OrganizationDialogProps {
 export function OrganizationDialog({ open, onOpenChange, organization, onSave }: OrganizationDialogProps) {
   const [name, setName] = useState(organization.name);
   const [location, setLocation] = useState(organization.location);
+
+  useEffect(() => {
+    if (open) {
+      setName(organization.name);
+      setLocation(organization.location);
+    }
+  }, [open, organization]);
 
   const handleSave = () => {
     onSave({ name, location });
