@@ -18,7 +18,7 @@ interface LoanProductsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   products: LoanProduct[];
-  onSave: (products: LoanProduct[]) => void;
+  onSave: (products: LoanProduct[]) => void | Promise<void>;
 }
 
 export function LoanProductsDialog({ open, onOpenChange, products, onSave }: LoanProductsDialogProps) {
@@ -57,9 +57,14 @@ export function LoanProductsDialog({ open, onOpenChange, products, onSave }: Loa
     ));
   };
 
-  const handleSave = () => {
-    onSave(editedProducts);
-    onOpenChange(false);
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await onSave(editedProducts);
+      onOpenChange(false);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
