@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +26,11 @@ export function LoanProductsDialog({ open, onOpenChange, products, onSave }: Loa
   const [newName, setNewName] = useState("");
   const [newRate, setNewRate] = useState(20);
   const [newRepayment, setNewRepayment] = useState("weekly");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) setEditedProducts(products);
+  }, [open, products]);
 
   const addProduct = () => {
     if (!newName.trim()) return;

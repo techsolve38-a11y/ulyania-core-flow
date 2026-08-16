@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,6 +19,10 @@ interface SmsTemplatesDialogProps {
 
 export function SmsTemplatesDialog({ open, onOpenChange, templates, onSave }: SmsTemplatesDialogProps) {
   const [editedTemplates, setEditedTemplates] = useState(templates);
+
+  useEffect(() => {
+    if (open) setEditedTemplates(templates);
+  }, [open, templates]);
 
   const updateTemplate = (index: number, newTemplate: string) => {
     const updated = [...editedTemplates];

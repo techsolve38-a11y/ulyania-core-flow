@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +23,15 @@ export function FeesDialog({ open, onOpenChange, fees, onSave }: FeesDialogProps
   const [repeatClientFee, setRepeatClientFee] = useState(fees.repeatClientFee);
   const [penaltyRate, setPenaltyRate] = useState(fees.penaltyRate);
   const [penaltyCap, setPenaltyCap] = useState(fees.penaltyCap);
+
+  useEffect(() => {
+    if (open) {
+      setNewClientFee(fees.newClientFee);
+      setRepeatClientFee(fees.repeatClientFee);
+      setPenaltyRate(fees.penaltyRate);
+      setPenaltyCap(fees.penaltyCap);
+    }
+  }, [open, fees]);
 
   const handleSave = () => {
     onSave({ newClientFee, repeatClientFee, penaltyRate, penaltyCap });
