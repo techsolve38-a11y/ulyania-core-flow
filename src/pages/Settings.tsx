@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Bell, Shield, CreditCard, MessageSquare, Users, Building2 } from "lucide-react";
+import { Shield, CreditCard, MessageSquare, Users, Building2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -12,26 +12,7 @@ import { FeesDialog } from "@/components/settings/FeesDialog";
 import { SmsTemplatesDialog } from "@/components/settings/SmsTemplatesDialog";
 import { UsersDialog } from "@/components/settings/UsersDialog";
 import { LoanProductsDialog } from "@/components/settings/LoanProductsDialog";
-
-// Initial data state
-const initialOrganization = { name: "Ulyania Investments Ltd", location: "Nairobi, Kenya" };
-
-const initialFees = {
-  newClientFee: 200,
-  repeatClientFee: 200,
-  penaltyRate: 20,
-  penaltyCap: 75
-};
-
-const initialSmsTemplates = [
-  { label: "Loan approval", template: "Dear {client_name}, your loan of KES {loan_amount} has been approved." },
-  { label: "Loan disbursement", template: "Dear {client_name}, KES {loan_amount} has been sent to your M-Pesa." },
-  { label: "Repayment reminder", template: "Dear {client_name}, your repayment of KES {balance} is due on {due_date}." },
-  { label: "Missed repayment", template: "Dear {client_name}, we noticed you missed your repayment. Please pay KES {balance} asap." },
-  { label: "Loan overdue", template: "Dear {client_name}, your loan is overdue. Outstanding: KES {balance}. Contact us immediately." },
-  { label: "Restructuring approval", template: "Dear {client_name}, your loan restructuring request has been approved." },
-  { label: "Loan closure", template: "Dear {client_name}, congratulations! Your loan has been fully repaid. Thank you!" }
-];
+import { useAppSettings, type LoanProduct } from "@/hooks/useAppSettings";
 
 interface User {
   id: string;
@@ -41,13 +22,6 @@ interface User {
   phone?: string;
 }
 
-const initialProducts = [
-  { id: "1", name: "MSME - 2 Weeks", interestRate: 20, repaymentType: "weekly", enabled: true },
-  { id: "2", name: "MSME - 4 Weeks", interestRate: 27, repaymentType: "weekly", enabled: true },
-  { id: "3", name: "MSME - 6 Weeks", interestRate: 35, repaymentType: "weekly", enabled: true },
-  { id: "4", name: "Salary Loan", interestRate: 25, repaymentType: "payroll", enabled: true }
-];
-
 export default function Settings() {
   // Dialog open states
   const [orgDialogOpen, setOrgDialogOpen] = useState(false);
@@ -56,10 +30,18 @@ export default function Settings() {
   const [usersDialogOpen, setUsersDialogOpen] = useState(false);
   const [productsDialogOpen, setProductsDialogOpen] = useState(false);
 
-  // Data states
-  const [organization, setOrganization] = useState(initialOrganization);
-  const [fees, setFees] = useState(initialFees);
-  const [smsTemplates, setSmsTemplates] = useState(initialSmsTemplates);
+  const {
+    loading,
+    products,
+    organization,
+    fees,
+    smsTemplates,
+    smsToggles,
+    saveSetting,
+    saveProducts,
+    setProductEnabled,
+  } = useAppSettings();
+
   const [users, setUsers] = useState<User[]>([]);
 
   const fetchUsers = useCallback(async () => {
@@ -77,29 +59,38 @@ export default function Settings() {
   useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
-  const [products, setProducts] = useState(initialProducts);
-  const [smsSettings, setSmsSettings] = useState([
-    { label: "Loan approval", enabled: true },
-    { label: "Loan disbursement", enabled: true },
-    { label: "Repayment reminder (1 day before)", enabled: true },
-    { label: "Missed repayment", enabled: true },
-    { label: "Loan overdue", enabled: true },
-    { label: "Restructuring approval", enabled: true },
-    { label: "Loan closure", enabled: true },
-  ]);
 
-  const handleSmsToggle = (index: number, checked: boolean) => {
-    const updated = [...smsSettings];
-    updated[index] = { ...updated[index], enabled: checked };
-    setSmsSettings(updated);
-    toast.success(`${updated[index].label} notifications ${checked ? "enabled" : "disabled"}`);
+  const handleSmsToggle = async (index: number, checked: boolean) => {
+    const updated = smsToggles.map((t, i) => (i === index ? { ...t, enabled: checked } : t));
+    try {
+      await saveSetting("sms_toggles", updated);
+      toast.success(`${smsToggles[index].label} notifications ${checked ? "enabled" : "disabled"}`);
+    } catch (err) {
+      console.error(err);
+      toast.error("Could not save that change. You may not have permission.");
+    }
   };
 
-  const handleProductToggle = (productId: string, checked: boolean) => {
-    const updated = products.map(p => p.id === productId ? { ...p, enabled: checked } : p);
-    setProducts(updated);
-    const product = products.find(p => p.id === productId);
-    toast.success(`${product?.name} ${checked ? "enabled" : "disabled"}`);
+  const handleProductToggle = async (productId: string, checked: boolean) => {
+    const product = products.find((p) => p.id === productId);
+    try {
+      await setProductEnabled(productId, checked);
+      toast.success(`${product?.name} ${checked ? "enabled" : "disabled"}`);
+    } catch (err) {
+      console.error(err);
+      toast.error("Could not save that change. You may not have permission.");
+    }
+  };
+
+  const handleSaveProducts = async (updated: LoanProduct[]) => {
+    try {
+      await saveProducts(updated);
+      toast.success("Loan products updated");
+    } catch (err) {
+      console.error(err);
+      toast.error("Could not save loan products. You may not have permission.");
+      throw err;
+    }
   };
 
   const getRepaymentLabel = (type: string) => {
@@ -111,6 +102,7 @@ export default function Settings() {
       default: return type;
     }
   };
+
 
   return (
     <div className="space-y-6 max-w-3xl">

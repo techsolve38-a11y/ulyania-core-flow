@@ -155,7 +155,9 @@ export function LoanProductsDialog({ open, onOpenChange, products, onSave }: Loa
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleSave}>Save Products</Button>
+          <Button onClick={handleSave} disabled={saving}>
+            {saving ? "Saving..." : "Save Products"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
