@@ -14,6 +14,27 @@ export type Database = {
   }
   public: {
     Tables: {
+      app_settings: {
+        Row: {
+          created_at: string
+          key: string
+          updated_at: string
+          value: Json
+        }
+        Insert: {
+          created_at?: string
+          key: string
+          updated_at?: string
+          value?: Json
+        }
+        Update: {
+          created_at?: string
+          key?: string
+          updated_at?: string
+          value?: Json
+        }
+        Relationships: []
+      }
       clients: {
         Row: {
           assigned_officer_id: string | null
@@ -183,6 +204,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      loan_products: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          id: string
+          interest_rate: number
+          name: string
+          repayment_type: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          interest_rate?: number
+          name: string
+          repayment_type?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          interest_rate?: number
+          name?: string
+          repayment_type?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
       }
       loans: {
         Row: {
