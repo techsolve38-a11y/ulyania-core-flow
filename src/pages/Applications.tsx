@@ -56,6 +56,13 @@ export default function Applications() {
   };
 
   const selectedClientData = clients?.find(c => c.client_code === selectedClient);
+  const { user: currentUser } = useCurrentUser();
+  const isAdmin = currentUser?.role === "admin";
+  const { loans: outstandingLoans, hasOutstanding, totalOutstanding } =
+    useClientOutstandingLoans(selectedClientData?.id);
+  const duplicateWarning = outstandingWarningText(outstandingLoans, totalOutstanding);
+  const overrideValid = overrideReason.trim().length >= 10;
+  const blockedByDuplicate = hasOutstanding && !(isAdmin && overrideValid);
 
   const loanTypes: Record<string, { label: string; interest: number; weeks: number }> = {
     "msme-2w": { label: "MSME - 2 Weeks", interest: 0.20, weeks: 2 },
@@ -73,6 +80,10 @@ export default function Applications() {
 
   const handleSubmit = async () => {
     if (!selectedClientData || !selectedLoan) return;
+    if (blockedByDuplicate) {
+      toast.error(duplicateWarning);
+      return;
+    }
     setSubmitting(true);
     try {
       const { error } = await supabase.from("loan_applications").insert({
@@ -86,10 +97,13 @@ export default function Applications() {
         total_due: totalDue,
         duration_weeks: selectedLoan.weeks,
         purpose: purpose || null,
-        documents: uploads,
+        documents: hasOutstanding && overrideValid
+          ? { ...uploads, duplicate_override_reason: overrideReason.trim() }
+          : uploads,
         status: "applied",
       });
       if (error) throw error;
+
       toast.success("Application submitted successfully! Go to Review Applications to approve it.");
       navigate("/applications/list");
     } catch (err: any) {
