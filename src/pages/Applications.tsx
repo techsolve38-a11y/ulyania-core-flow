@@ -19,6 +19,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { supabase } from "@/integrations/supabase/client";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useClientOutstandingLoans, outstandingWarningText } from "@/hooks/useClientOutstandingLoans";
 
 export default function Applications() {
   const navigate = useNavigate();
