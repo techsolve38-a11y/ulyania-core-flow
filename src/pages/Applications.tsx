@@ -32,6 +32,7 @@ export default function Applications() {
   const [purpose, setPurpose] = useState("");
   const [uploads, setUploads] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [overrideReason, setOverrideReason] = useState("");
   const { data: clients, isLoading: clientsLoading, refetch: refetchClients } = useQuery({
     queryKey: ["clients-for-application"],
     queryFn: async () => {
