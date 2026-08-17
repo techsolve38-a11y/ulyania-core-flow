@@ -103,6 +103,16 @@ export default function Settings() {
     }
   };
 
+  if (loading) {
+    return (
+      <div className="space-y-6 max-w-3xl">
+        <div className="page-header">
+          <h1 className="page-title">Settings</h1>
+          <p className="page-subtitle">Loading configuration...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 max-w-3xl">
