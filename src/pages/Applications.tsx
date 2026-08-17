@@ -240,7 +240,7 @@ export default function Applications() {
             <AddClientDialog open={addClientOpen} onOpenChange={setAddClientOpen} onSuccess={handleClientRegistered} />
 
             <div className="flex justify-end pt-4">
-              <Button onClick={() => setStep(2)} disabled={!selectedClient}>
+              <Button onClick={() => setStep(2)} disabled={!selectedClient || blockedByDuplicate}>
                 Continue
               </Button>
             </div>
