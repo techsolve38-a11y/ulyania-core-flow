@@ -459,7 +459,7 @@ export default function Applications() {
               <Button variant="outline" onClick={() => setStep(3)}>
                 Back
               </Button>
-              <Button className="bg-success hover:bg-success/90" onClick={handleSubmit} disabled={submitting}>
+              <Button className="bg-success hover:bg-success/90" onClick={handleSubmit} disabled={submitting || blockedByDuplicate}>
                 {submitting ? "Submitting..." : "Submit Application"}
               </Button>
             </div>
