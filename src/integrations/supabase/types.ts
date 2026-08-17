@@ -245,6 +245,8 @@ export type Database = {
           created_at: string
           disbursed_at: string | null
           due_date: string | null
+          duplicate_override_by: string | null
+          duplicate_override_reason: string | null
           id: string
           interest_amount: number
           last_penalty_date: string | null
@@ -267,6 +269,8 @@ export type Database = {
           created_at?: string
           disbursed_at?: string | null
           due_date?: string | null
+          duplicate_override_by?: string | null
+          duplicate_override_reason?: string | null
           id?: string
           interest_amount?: number
           last_penalty_date?: string | null
@@ -289,6 +293,8 @@ export type Database = {
           created_at?: string
           disbursed_at?: string | null
           due_date?: string | null
+          duplicate_override_by?: string | null
+          duplicate_override_reason?: string | null
           id?: string
           interest_amount?: number
           last_penalty_date?: string | null
