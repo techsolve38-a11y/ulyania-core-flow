@@ -6,6 +6,11 @@ import { Label } from "@/components/ui/label";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { AlertCircle } from "lucide-react";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useClientOutstandingLoans, outstandingWarningText } from "@/hooks/useClientOutstandingLoans";
 
 interface Props {
   application: {
@@ -18,6 +23,7 @@ interface Props {
     processing_fee: number;
     total_due: number;
     duration_weeks: number | null;
+    documents?: any;
   };
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -41,10 +47,26 @@ export function DisburseLoanDialog({ application, open, onOpenChange, onDisburse
   const [disbursedAt, setDisbursedAt] = useState(isoDate(today));
   const [dueDate, setDueDate] = useState(isoDate(defaultDue));
   const [submitting, setSubmitting] = useState(false);
+  const [overrideReason, setOverrideReason] = useState<string>(
+    typeof application.documents?.duplicate_override_reason === "string"
+      ? application.documents.duplicate_override_reason
+      : "",
+  );
+  const { user: currentUser } = useCurrentUser();
+  const isAdmin = currentUser?.role === "admin";
+  const { loans: outstandingLoans, hasOutstanding, totalOutstanding } =
+    useClientOutstandingLoans(open ? application.client_id : null);
+  const duplicateWarning = outstandingWarningText(outstandingLoans, totalOutstanding);
+  const overrideValid = overrideReason.trim().length >= 10;
+  const blockedByDuplicate = hasOutstanding && !(isAdmin && overrideValid);
 
   const handleConfirm = async () => {
     if (!application.client_id || !application.client_code) {
       toast.error("Application missing client");
+      return;
+    }
+    if (blockedByDuplicate) {
+      toast.error(duplicateWarning || "This client already has an outstanding loan.");
       return;
     }
     setSubmitting(true);
@@ -67,6 +89,7 @@ export function DisburseLoanDialog({ application, open, onOpenChange, onDisburse
           disbursed_at: new Date(disbursedAt).toISOString(),
           due_date: new Date(dueDate).toISOString(),
           status: "active",
+          duplicate_override_reason: hasOutstanding && overrideValid ? overrideReason.trim() : null,
         })
         .select()
         .single();
@@ -141,13 +164,37 @@ export function DisburseLoanDialog({ application, open, onOpenChange, onDisburse
             </div>
           </div>
 
+          {hasOutstanding && (
+            <Alert className="border-destructive/40 bg-destructive/5">
+              <AlertCircle className="h-4 w-4 text-destructive" />
+              <AlertDescription className="space-y-2">
+                <p className="text-sm text-destructive">{duplicateWarning}</p>
+                {isAdmin ? (
+                  <div className="space-y-2">
+                    <Label className="text-xs">Admin override reason (min 10 characters)</Label>
+                    <Textarea
+                      value={overrideReason}
+                      onChange={(e) => setOverrideReason(e.target.value)}
+                      placeholder="Explain why this client may receive another loan..."
+                      className="min-h-[60px]"
+                    />
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Only an admin can override and disburse a second loan.
+                  </p>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
+
           <p className="text-xs text-muted-foreground">
             This creates a live loan with outstanding balances. The application moves to "active".
           </p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>Cancel</Button>
-          <Button onClick={handleConfirm} disabled={submitting}>
+          <Button onClick={handleConfirm} disabled={submitting || blockedByDuplicate}>
             {submitting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
             Confirm disbursement
           </Button>

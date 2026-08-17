@@ -19,6 +19,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { supabase } from "@/integrations/supabase/client";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useClientOutstandingLoans, outstandingWarningText } from "@/hooks/useClientOutstandingLoans";
 
 export default function Applications() {
   const navigate = useNavigate();
@@ -30,6 +32,7 @@ export default function Applications() {
   const [purpose, setPurpose] = useState("");
   const [uploads, setUploads] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [overrideReason, setOverrideReason] = useState("");
   const { data: clients, isLoading: clientsLoading, refetch: refetchClients } = useQuery({
     queryKey: ["clients-for-application"],
     queryFn: async () => {
@@ -54,6 +57,13 @@ export default function Applications() {
   };
 
   const selectedClientData = clients?.find(c => c.client_code === selectedClient);
+  const { user: currentUser } = useCurrentUser();
+  const isAdmin = currentUser?.role === "admin";
+  const { loans: outstandingLoans, hasOutstanding, totalOutstanding } =
+    useClientOutstandingLoans(selectedClientData?.id);
+  const duplicateWarning = outstandingWarningText(outstandingLoans, totalOutstanding);
+  const overrideValid = overrideReason.trim().length >= 10;
+  const blockedByDuplicate = hasOutstanding && !(isAdmin && overrideValid);
 
   const loanTypes: Record<string, { label: string; interest: number; weeks: number }> = {
     "msme-2w": { label: "MSME - 2 Weeks", interest: 0.20, weeks: 2 },
@@ -71,6 +81,10 @@ export default function Applications() {
 
   const handleSubmit = async () => {
     if (!selectedClientData || !selectedLoan) return;
+    if (blockedByDuplicate) {
+      toast.error(duplicateWarning);
+      return;
+    }
     setSubmitting(true);
     try {
       const { error } = await supabase.from("loan_applications").insert({
@@ -84,10 +98,13 @@ export default function Applications() {
         total_due: totalDue,
         duration_weeks: selectedLoan.weeks,
         purpose: purpose || null,
-        documents: uploads,
+        documents: hasOutstanding && overrideValid
+          ? { ...uploads, duplicate_override_reason: overrideReason.trim() }
+          : uploads,
         status: "applied",
       });
       if (error) throw error;
+
       toast.success("Application submitted successfully! Go to Review Applications to approve it.");
       navigate("/applications/list");
     } catch (err: any) {
@@ -178,6 +195,35 @@ export default function Applications() {
               </Select>
             </div>
 
+            {hasOutstanding && (
+              <Alert className="border-destructive/40 bg-destructive/5">
+                <AlertCircle className="h-4 w-4 text-destructive" />
+                <AlertDescription className="space-y-3">
+                  <p className="text-sm text-destructive">{duplicateWarning}</p>
+                  {isAdmin ? (
+                    <div className="space-y-2">
+                      <Label htmlFor="override" className="text-xs">
+                        Admin override reason (min 10 characters)
+                      </Label>
+                      <Textarea
+                        id="override"
+                        placeholder="Explain why this client may take another loan..."
+                        value={overrideReason}
+                        onChange={(e) => setOverrideReason(e.target.value)}
+                        className="min-h-[60px]"
+                      />
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      A new loan cannot be issued until the current one is cleared. Contact an admin if an override is needed.
+                    </p>
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
+
+
+
             <div className="relative">
               <div className="absolute inset-0 flex items-center">
                 <span className="w-full border-t" />
@@ -194,7 +240,7 @@ export default function Applications() {
             <AddClientDialog open={addClientOpen} onOpenChange={setAddClientOpen} onSuccess={handleClientRegistered} />
 
             <div className="flex justify-end pt-4">
-              <Button onClick={() => setStep(2)} disabled={!selectedClient}>
+              <Button onClick={() => setStep(2)} disabled={!selectedClient || blockedByDuplicate}>
                 Continue
               </Button>
             </div>
@@ -413,7 +459,7 @@ export default function Applications() {
               <Button variant="outline" onClick={() => setStep(3)}>
                 Back
               </Button>
-              <Button className="bg-success hover:bg-success/90" onClick={handleSubmit} disabled={submitting}>
+              <Button className="bg-success hover:bg-success/90" onClick={handleSubmit} disabled={submitting || blockedByDuplicate}>
                 {submitting ? "Submitting..." : "Submit Application"}
               </Button>
             </div>
