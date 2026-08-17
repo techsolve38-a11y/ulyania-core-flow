@@ -103,6 +103,16 @@ export default function Settings() {
     }
   };
 
+  if (loading) {
+    return (
+      <div className="space-y-6 max-w-3xl">
+        <div className="page-header">
+          <h1 className="page-title">Settings</h1>
+          <p className="page-subtitle">Loading configuration...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -227,7 +237,7 @@ export default function Settings() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-3">
-            {smsSettings.map((item, i) => (
+            {smsToggles.map((item, i) => (
               <div key={i} className="flex items-center justify-between">
                 <Label htmlFor={`sms-${i}`} className="text-sm font-normal">
                   {item.label}
@@ -292,27 +302,42 @@ export default function Settings() {
         open={orgDialogOpen}
         onOpenChange={setOrgDialogOpen}
         organization={organization}
-        onSave={(data) => {
-          setOrganization(data);
-          toast.success("Organization updated");
+        onSave={async (data) => {
+          try {
+            await saveSetting("organization", data);
+            toast.success("Organization updated");
+          } catch (err) {
+            console.error(err);
+            toast.error("Could not save organization details. You may not have permission.");
+          }
         }}
       />
       <FeesDialog
         open={feesDialogOpen}
         onOpenChange={setFeesDialogOpen}
         fees={fees}
-        onSave={(data) => {
-          setFees(data);
-          toast.success("Fees & penalties updated");
+        onSave={async (data) => {
+          try {
+            await saveSetting("fees", data);
+            toast.success("Fees & penalties updated");
+          } catch (err) {
+            console.error(err);
+            toast.error("Could not save fees. You may not have permission.");
+          }
         }}
       />
       <SmsTemplatesDialog
         open={smsDialogOpen}
         onOpenChange={setSmsDialogOpen}
         templates={smsTemplates}
-        onSave={(templates) => {
-          setSmsTemplates(templates);
-          toast.success("SMS templates updated");
+        onSave={async (templates) => {
+          try {
+            await saveSetting("sms_templates", templates);
+            toast.success("SMS templates updated");
+          } catch (err) {
+            console.error(err);
+            toast.error("Could not save SMS templates. You may not have permission.");
+          }
         }}
       />
       <UsersDialog
@@ -325,11 +350,9 @@ export default function Settings() {
         open={productsDialogOpen}
         onOpenChange={setProductsDialogOpen}
         products={products}
-        onSave={(updatedProducts) => {
-          setProducts(updatedProducts);
-          toast.success("Loan products updated");
-        }}
+        onSave={handleSaveProducts}
       />
+
     </div>
   );
 }
