@@ -195,6 +195,35 @@ export default function Applications() {
               </Select>
             </div>
 
+            {hasOutstanding && (
+              <Alert className="border-destructive/40 bg-destructive/5">
+                <AlertCircle className="h-4 w-4 text-destructive" />
+                <AlertDescription className="space-y-3">
+                  <p className="text-sm text-destructive">{duplicateWarning}</p>
+                  {isAdmin ? (
+                    <div className="space-y-2">
+                      <Label htmlFor="override" className="text-xs">
+                        Admin override reason (min 10 characters)
+                      </Label>
+                      <Textarea
+                        id="override"
+                        placeholder="Explain why this client may take another loan..."
+                        value={overrideReason}
+                        onChange={(e) => setOverrideReason(e.target.value)}
+                        className="min-h-[60px]"
+                      />
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      A new loan cannot be issued until the current one is cleared. Contact an admin if an override is needed.
+                    </p>
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
+
+
+
             <div className="relative">
               <div className="absolute inset-0 flex items-center">
                 <span className="w-full border-t" />
