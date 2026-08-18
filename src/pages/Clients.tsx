@@ -50,10 +50,10 @@ export default function Clients() {
     (async () => {
       try {
         const { data, error } = await supabase.functions.invoke("manage-users", {
-          body: { action: "list" },
+          body: { action: "list_field_officers" },
         });
         if (error) throw error;
-        setOfficers((data?.users || []).filter((u: OfficerOption) => u.role === "field_officer"));
+        setOfficers(data?.users || []);
       } catch (err) {
         console.error("Failed to load officers", err);
       }
