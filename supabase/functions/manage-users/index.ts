@@ -31,13 +31,51 @@ Deno.serve(async (req) => {
     const { data: existingAdmins } = await supabaseAdmin.from("user_roles").select("id").eq("role", "admin");
     const { data: callerRoles } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", caller.id);
     const isAdmin = callerRoles?.some(r => r.role === "admin");
+    const isBackOffice = callerRoles?.some(r => r.role === "back_office");
 
     // Bootstrap: if no admins exist yet, any authenticated user may create the first admin.
     const isBootstrap = action === "create" && payload.role === "admin" && (!existingAdmins || existingAdmins.length === 0);
 
+    // Narrow read-only action: admins and back office may list field officers only.
+    if (action === "list_field_officers") {
+      if (!isAdmin && !isBackOffice) {
+        return new Response(JSON.stringify({ error: "Not permitted" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+      const { data: officerRoles } = await supabaseAdmin
+        .from("user_roles").select("user_id").eq("role", "field_officer");
+      const ids = (officerRoles || []).map((r) => r.user_id);
+      if (ids.length === 0) {
+        return new Response(JSON.stringify({ users: [] }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+      const { data: profiles } = await supabaseAdmin
+        .from("profiles").select("user_id, full_name").in("user_id", ids);
+
+      const authUsers: any[] = [];
+      for (let page = 1; page <= 10; page++) {
+        const { data } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
+        if (!data?.users?.length) break;
+        authUsers.push(...data.users);
+        if (data.users.length < 200) break;
+      }
+
+      const users = ids.map((id) => {
+        const au = authUsers.find((u) => u.id === id);
+        const p = profiles?.find((x) => x.user_id === id);
+        return {
+          id,
+          name: p?.full_name || au?.user_metadata?.full_name || au?.email || "Unknown",
+          email: au?.email || "",
+          role: "field_officer",
+        };
+      }).sort((a, b) => a.name.localeCompare(b.name));
+
+      return new Response(JSON.stringify({ users }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
     if (!isAdmin && !isBootstrap) {
       return new Response(JSON.stringify({ error: "Only admins can manage users" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
+
 
 
     if (action === "create") {
