@@ -81,11 +81,10 @@ export function AddClientDialog({ open, onOpenChange, onSuccess }: AddClientDial
     (async () => {
       try {
         const { data, error } = await supabase.functions.invoke("manage-users", {
-          body: { action: "list" },
+          body: { action: "list_field_officers" },
         });
         if (error) throw error;
-        const all: OfficerOption[] = data?.users || [];
-        setOfficers(all.filter((u) => u.role === "field_officer"));
+        setOfficers((data?.users || []) as OfficerOption[]);
       } catch (err) {
         console.error("Failed to load field officers", err);
       }

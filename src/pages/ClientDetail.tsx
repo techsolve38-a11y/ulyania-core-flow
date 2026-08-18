@@ -56,9 +56,9 @@ export default function ClientDetail() {
     if (!canAssign) return;
     (async () => {
       try {
-        const { data, error } = await supabase.functions.invoke("manage-users", { body: { action: "list" } });
+        const { data, error } = await supabase.functions.invoke("manage-users", { body: { action: "list_field_officers" } });
         if (error) throw error;
-        setOfficers((data?.users || []).filter((u: OfficerOption) => u.role === "field_officer"));
+        setOfficers((data?.users || []) as OfficerOption[]);
       } catch (e) { console.error(e); }
     })();
   }, [canAssign]);
