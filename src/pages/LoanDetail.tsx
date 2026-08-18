@@ -825,6 +825,7 @@ export default function LoanDetail() {
             processing_fee: loan.processing_fee,
             total_due: loan.total_due,
             duration_weeks: loan.duration_weeks,
+            documents: (loan as any).documents,
           }}
           open={disburseOpen}
           onOpenChange={setDisburseOpen}
