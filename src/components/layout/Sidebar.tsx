@@ -14,13 +14,16 @@ import {
   HandCoins,
   LogOut,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+type NavItem = { name: string; href: string; icon: LucideIcon; staffOnly?: boolean };
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
-const navigation = [
+const navigation: NavItem[] = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
   { name: "Clients", href: "/clients", icon: Users },
   { name: "Loans", href: "/loans", icon: CreditCard },
@@ -32,7 +35,7 @@ const navigation = [
   { name: "Transaction Review", href: "/suspense", icon: Inbox },
   { name: "Reports", href: "/reports", icon: BarChart3 },
   { name: "Import Data", href: "/import", icon: Upload },
-  { name: "Settings", href: "/settings", icon: Settings },
+  { name: "Settings", href: "/settings", icon: Settings, staffOnly: true },
 ];
 
 export function Sidebar() {
@@ -63,7 +66,9 @@ export function Sidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        {navigation.map((item) => {
+        {navigation
+          .filter((item) => !(item.staffOnly && user?.role === "field_officer"))
+          .map((item) => {
           const isActive = location.pathname === item.href;
           return (
             <NavLink
