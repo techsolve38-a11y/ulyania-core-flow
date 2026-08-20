@@ -15,7 +15,10 @@ import {
   HandCoins,
   LogOut,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+type NavItem = { name: string; href: string; icon: LucideIcon; staffOnly?: boolean };
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -28,7 +31,7 @@ const primaryNav = [
   { name: "Apply", href: "/applications", icon: FileText },
 ];
 
-const moreNav = [
+const moreNav: NavItem[] = [
   { name: "Record Collection", href: "/my-collections", icon: HandCoins },
   { name: "Review Applications", href: "/applications/list", icon: FileText },
   { name: "Expenses", href: "/expenses", icon: Receipt },

@@ -13,6 +13,8 @@ import { SmsTemplatesDialog } from "@/components/settings/SmsTemplatesDialog";
 import { UsersDialog } from "@/components/settings/UsersDialog";
 import { LoanProductsDialog } from "@/components/settings/LoanProductsDialog";
 import { useAppSettings, type LoanProduct } from "@/hooks/useAppSettings";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { Navigate } from "react-router-dom";
 
 interface User {
   id: string;
@@ -41,6 +43,9 @@ export default function Settings() {
     saveProducts,
     setProductEnabled,
   } = useAppSettings();
+
+  const { user: currentUser, loading: userLoading } = useCurrentUser();
+  const isFieldOfficer = currentUser?.role === "field_officer";
 
   const [users, setUsers] = useState<User[]>([]);
 
@@ -102,6 +107,14 @@ export default function Settings() {
       default: return type;
     }
   };
+
+  if (userLoading) {
+    return null;
+  }
+
+  if (isFieldOfficer) {
+    return <Navigate to="/" replace />;
+  }
 
   if (loading) {
     return (

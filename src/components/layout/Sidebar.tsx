@@ -14,13 +14,16 @@ import {
   HandCoins,
   LogOut,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+type NavItem = { name: string; href: string; icon: LucideIcon; staffOnly?: boolean };
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
-const navigation = [
+const navigation: NavItem[] = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
   { name: "Clients", href: "/clients", icon: Users },
   { name: "Loans", href: "/loans", icon: CreditCard },
