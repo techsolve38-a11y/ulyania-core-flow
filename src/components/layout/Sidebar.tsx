@@ -32,7 +32,7 @@ const navigation = [
   { name: "Transaction Review", href: "/suspense", icon: Inbox },
   { name: "Reports", href: "/reports", icon: BarChart3 },
   { name: "Import Data", href: "/import", icon: Upload },
-  { name: "Settings", href: "/settings", icon: Settings },
+  { name: "Settings", href: "/settings", icon: Settings, staffOnly: true },
 ];
 
 export function Sidebar() {
@@ -63,7 +63,9 @@ export function Sidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        {navigation.map((item) => {
+        {navigation
+          .filter((item) => !(item.staffOnly && user?.role === "field_officer"))
+          .map((item) => {
           const isActive = location.pathname === item.href;
           return (
             <NavLink

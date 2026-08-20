@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 const primaryNav = [
   { name: "Home", href: "/", icon: LayoutDashboard },
@@ -35,13 +36,14 @@ const moreNav = [
   { name: "Transaction Review", href: "/suspense", icon: Inbox },
   { name: "Reports", href: "/reports", icon: BarChart3 },
   { name: "Import Data", href: "/import", icon: Upload },
-  { name: "Settings", href: "/settings", icon: Settings },
+  { name: "Settings", href: "/settings", icon: Settings, staffOnly: true },
 ];
 
 export function MobileNav() {
   const location = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const { user } = useCurrentUser();
 
   const handleLogout = async () => {
     setOpen(false);
@@ -87,7 +89,7 @@ export function MobileNav() {
               <SheetTitle>More</SheetTitle>
             </SheetHeader>
             <div className="grid grid-cols-2 gap-2 mt-4">
-              {moreNav.map((item) => (
+              {moreNav.filter((item) => !(item.staffOnly && user?.role === "field_officer")).map((item) => (
                 <NavLink
                   key={item.name}
                   to={item.href}
