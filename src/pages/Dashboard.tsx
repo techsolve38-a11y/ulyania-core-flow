@@ -5,6 +5,8 @@ import { MetricCard } from "@/components/dashboard/MetricCard";
 import { LoanStatusChart } from "@/components/dashboard/LoanStatusChart";
 import { RecentActivity } from "@/components/dashboard/RecentActivity";
 import { CollectionsOverview } from "@/components/dashboard/CollectionsOverview";
+import { DueToday } from "@/components/dashboard/DueToday";
+import { WeeklySchedule } from "@/components/dashboard/WeeklySchedule";
 import { supabase } from "@/integrations/supabase/client";
 import { RecordCashCollectionDialog } from "@/components/collections/RecordCashCollectionDialog";
 import { PastePaymentDialog } from "@/components/payments/PastePaymentDialog";
@@ -157,6 +159,11 @@ export default function Dashboard() {
           icon={TrendingUp}
           iconColor="text-success"
         />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <DueToday />
+        <WeeklySchedule />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
