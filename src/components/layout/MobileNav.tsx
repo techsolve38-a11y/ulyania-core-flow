@@ -37,6 +37,7 @@ const moreNav: NavItem[] = [
   { name: "Expenses", href: "/expenses", icon: Receipt },
   { name: "Ledger", href: "/ledger", icon: BookOpen },
   { name: "Transaction Review", href: "/suspense", icon: Inbox },
+  { name: "Reconciliation", href: "/reconciliation", icon: Inbox, staffOnly: true },
   { name: "Reports", href: "/reports", icon: BarChart3 },
   { name: "Import Data", href: "/import", icon: Upload },
   { name: "Settings", href: "/settings", icon: Settings, staffOnly: true },
