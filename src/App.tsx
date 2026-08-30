@@ -18,6 +18,7 @@ import Reports from "@/pages/Reports";
 import Settings from "@/pages/Settings";
 import ImportData from "@/pages/ImportData";
 import Suspense from "@/pages/Suspense";
+import Reconciliation from "@/pages/Reconciliation";
 import MyCollections from "@/pages/MyCollections";
 import Auth from "@/pages/Auth";
 import ResetPassword from "@/pages/ResetPassword";
