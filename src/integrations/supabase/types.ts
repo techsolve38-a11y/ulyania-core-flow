@@ -381,8 +381,16 @@ export type Database = {
           match_confidence: number | null
           match_reason: string | null
           match_status: string
+          matched_at: string | null
+          payment_channel: string | null
+          payment_phone: string | null
+          payment_provider: string | null
           posted_at: string | null
           posted_by: string | null
+          provider_payload: Json | null
+          provider_reference: string | null
+          provider_status: string | null
+          provider_transaction_id: string | null
           rejection_reason: string | null
           reversal_of: string | null
           reviewed_at: string | null
@@ -405,8 +413,16 @@ export type Database = {
           match_confidence?: number | null
           match_reason?: string | null
           match_status?: string
+          matched_at?: string | null
+          payment_channel?: string | null
+          payment_phone?: string | null
+          payment_provider?: string | null
           posted_at?: string | null
           posted_by?: string | null
+          provider_payload?: Json | null
+          provider_reference?: string | null
+          provider_status?: string | null
+          provider_transaction_id?: string | null
           rejection_reason?: string | null
           reversal_of?: string | null
           reviewed_at?: string | null
@@ -429,8 +445,16 @@ export type Database = {
           match_confidence?: number | null
           match_reason?: string | null
           match_status?: string
+          matched_at?: string | null
+          payment_channel?: string | null
+          payment_phone?: string | null
+          payment_provider?: string | null
           posted_at?: string | null
           posted_by?: string | null
+          provider_payload?: Json | null
+          provider_reference?: string | null
+          provider_status?: string | null
+          provider_transaction_id?: string | null
           rejection_reason?: string | null
           reversal_of?: string | null
           reviewed_at?: string | null
