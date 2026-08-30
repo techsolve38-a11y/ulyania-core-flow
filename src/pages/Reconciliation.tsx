@@ -70,10 +70,9 @@ function payerFromPayload(payload: Record<string, any> | null): { name: string |
     const v = walk(payload);
     return v === undefined ? null : String(v);
   };
-  const name =
-    get(["payer_name", "customer_name", "sender_name", "full_name", "name"]) ??
-    [get(["first_name"]), get(["last_name"])].filter(Boolean).join(" ") || null;
-  return { name: name || null, phone: get(["phone", "phone_number", "msisdn"]) };
+  const direct = get(["payer_name", "customer_name", "sender_name", "full_name", "name"]);
+  const composed = [get(["first_name"]), get(["last_name"])].filter(Boolean).join(" ").trim();
+  return { name: direct || composed || null, phone: get(["phone", "phone_number", "msisdn"]) };
 }
 
 function allocate(amount: number, loan: LoanOpt | null) {
