@@ -1,73 +1,121 @@
-# Welcome to your Lovable project
+# Ulyania Core Finance
 
-## Project info
+Ulyania Core Finance is a web-based microfinance Loan Management System (LMS) for managing clients, loan applications, loans, repayments, transactions, and related financial operations.
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+## Technology Stack
 
-## How can I edit this code?
+* React
+* TypeScript
+* Vite
+* Supabase
+* shadcn/ui
+* Tailwind CSS
 
-There are several ways of editing your application.
+## Development
 
-**Use Lovable**
+### Requirements
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
+* Node.js
+* npm
 
-Changes made via Lovable will be committed automatically to this repo.
+### Setup
 
-**Use your preferred IDE**
+Clone the repository:
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+```bash
+git clone https://github.com/techsolve38-a11y/ulyania-core-flow.git
+```
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+Enter the project directory:
 
-Follow these steps:
+```bash
+cd ulyania-core-flow
+```
 
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
+Install dependencies:
 
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
+```bash
+npm install
+```
 
-# Step 3: Install the necessary dependencies.
-npm i
+Start the development server:
 
-# Step 4: Start the development server with auto-reloading and an instant preview.
+```bash
 npm run dev
 ```
 
-**Edit a file directly in GitHub**
+## GitHub Codespaces
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+The project can also be developed using GitHub Codespaces.
 
-**Use GitHub Codespaces**
+1. Open the repository on GitHub.
+2. Select **Code**.
+3. Select **Codespaces**.
+4. Create or open a Codespace.
+5. Run `npm install` if dependencies are not already installed.
+6. Run `npm run dev`.
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+## Production Build
 
-## What technologies are used for this project?
+To create a production build:
 
-This project is built with:
+```bash
+npm run build
+```
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+The production files are generated in the `dist` directory.
 
-## How can I deploy this project?
+## Environment Variables
 
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
+The application requires the Supabase configuration to be available through Vite environment variables:
 
-## Can I connect a custom domain to my Lovable project?
+```env
+VITE_SUPABASE_URL=your_supabase_url
+VITE_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+```
 
-Yes, you can!
+Do not commit private keys, passwords, or other secrets to the repository.
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+## Database
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+The application uses Supabase for its database and authentication services.
+
+Supabase-related functions and database configuration are located in:
+
+```text
+supabase/
+```
+
+## Project Structure
+
+```text
+src/
+├── components/
+├── integrations/
+│   └── supabase/
+├── pages/
+├── hooks/
+└── ...
+
+supabase/
+├── functions/
+└── ...
+
+public/
+```
+
+## Deployment
+
+The application is a standard Vite/React application and can be deployed to a suitable web hosting service that supports static frontend applications.
+
+The application is **not dependent on Lovable for development or deployment**.
+
+## Payment Processing
+
+The system contains payment-related functionality for processing and reconciling payment information.
+
+Payment AI functionality is currently retained as part of the existing system and can be replaced with another provider in the future if required.
+
+## License
+
+Proprietary software for Ulyania Investments Ltd.
