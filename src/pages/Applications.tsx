@@ -30,7 +30,17 @@ export default function Applications() {
   const [loanType, setLoanType] = useState("");
   const [principal, setPrincipal] = useState("");
   const [purpose, setPurpose] = useState("");
-  const [uploads, setUploads] = useState<Record<string, string>>({});
+  const [uploads, setUploads] = useState<Record<string, string[]>>({});
+  const addUpload = (key: string, path: string) =>
+    setUploads((u) => ({ ...u, [key]: [...(u[key] || []), path] }));
+  const removeUpload = (key: string, path: string) =>
+    setUploads((u) => {
+      const next = (u[key] || []).filter((p) => p !== path);
+      const copy = { ...u };
+      if (next.length) copy[key] = next;
+      else delete copy[key];
+      return copy;
+    });
   const [submitting, setSubmitting] = useState(false);
   const [overrideReason, setOverrideReason] = useState("");
   const { data: clients, isLoading: clientsLoading, refetch: refetchClients } = useQuery({
