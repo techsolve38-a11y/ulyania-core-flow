@@ -30,7 +30,17 @@ export default function Applications() {
   const [loanType, setLoanType] = useState("");
   const [principal, setPrincipal] = useState("");
   const [purpose, setPurpose] = useState("");
-  const [uploads, setUploads] = useState<Record<string, string>>({});
+  const [uploads, setUploads] = useState<Record<string, string[]>>({});
+  const addUpload = (key: string, path: string) =>
+    setUploads((u) => ({ ...u, [key]: [...(u[key] || []), path] }));
+  const removeUpload = (key: string, path: string) =>
+    setUploads((u) => {
+      const next = (u[key] || []).filter((p) => p !== path);
+      const copy = { ...u };
+      if (next.length) copy[key] = next;
+      else delete copy[key];
+      return copy;
+    });
   const [submitting, setSubmitting] = useState(false);
   const [overrideReason, setOverrideReason] = useState("");
   const { data: clients, isLoading: clientsLoading, refetch: refetchClients } = useQuery({
@@ -349,39 +359,41 @@ export default function Applications() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <DocumentUploadCard
                 label="National ID"
-                description="Front and back photos"
+                description="Take the front, then the back"
                 icon="camera"
                 folder="national-id"
-                uploadedPath={uploads["national-id"]}
-                onUploaded={(path) => setUploads((u) => ({ ...u, "national-id": path }))}
-                onRemoved={() => setUploads((u) => { const n = { ...u }; delete n["national-id"]; return n; })}
+                slotLabels={["Front", "Back"]}
+                paths={uploads["national-id"]}
+                onUploaded={(path) => addUpload("national-id", path)}
+                onRemoved={(path) => removeUpload("national-id", path)}
               />
               <DocumentUploadCard
                 label="Business Photo"
                 description="Shop or workspace"
                 icon="camera"
                 folder="business-photo"
-                uploadedPath={uploads["business-photo"]}
-                onUploaded={(path) => setUploads((u) => ({ ...u, "business-photo": path }))}
-                onRemoved={() => setUploads((u) => { const n = { ...u }; delete n["business-photo"]; return n; })}
+                paths={uploads["business-photo"]}
+                onUploaded={(path) => addUpload("business-photo", path)}
+                onRemoved={(path) => removeUpload("business-photo", path)}
               />
               <DocumentUploadCard
                 label="Application Form"
                 description="Signed physical form (PDF/Image)"
                 icon="file"
                 folder="application-form"
-                uploadedPath={uploads["application-form"]}
-                onUploaded={(path) => setUploads((u) => ({ ...u, "application-form": path }))}
-                onRemoved={() => setUploads((u) => { const n = { ...u }; delete n["application-form"]; return n; })}
+                paths={uploads["application-form"]}
+                onUploaded={(path) => addUpload("application-form", path)}
+                onRemoved={(path) => removeUpload("application-form", path)}
               />
               <DocumentUploadCard
                 label="Guarantor ID"
-                description="Required for new clients"
+                description="Take the front, then the back"
                 icon="camera"
                 folder="guarantor-id"
-                uploadedPath={uploads["guarantor-id"]}
-                onUploaded={(path) => setUploads((u) => ({ ...u, "guarantor-id": path }))}
-                onRemoved={() => setUploads((u) => { const n = { ...u }; delete n["guarantor-id"]; return n; })}
+                slotLabels={["Front", "Back"]}
+                paths={uploads["guarantor-id"]}
+                onUploaded={(path) => addUpload("guarantor-id", path)}
+                onRemoved={(path) => removeUpload("guarantor-id", path)}
               />
             </div>
 
@@ -440,10 +452,23 @@ export default function Applications() {
               <div className="p-4 rounded-lg bg-secondary/50">
                 <h4 className="text-sm font-medium text-foreground mb-2">Documents</h4>
                 <ul className="text-sm text-muted-foreground space-y-1">
-                  <li>{uploads["national-id"] ? "✓" : "✗"} National ID {uploads["national-id"] ? "uploaded" : "missing"}</li>
-                  <li>{uploads["business-photo"] ? "✓" : "✗"} Business photo {uploads["business-photo"] ? "uploaded" : "missing"}</li>
-                  <li>{uploads["application-form"] ? "✓" : "✗"} Application form {uploads["application-form"] ? "uploaded" : "missing"}</li>
-                  <li>{uploads["guarantor-id"] ? "✓" : "✗"} Guarantor ID {uploads["guarantor-id"] ? "uploaded" : "missing"}</li>
+                  {[
+                    { key: "national-id", label: "National ID", twoSided: true },
+                    { key: "business-photo", label: "Business photo", twoSided: false },
+                    { key: "application-form", label: "Application form", twoSided: false },
+                    { key: "guarantor-id", label: "Guarantor ID", twoSided: true },
+                  ].map(({ key, label, twoSided }) => {
+                    const count = uploads[key]?.length || 0;
+                    return (
+                      <li key={key}>
+                        {count > 0 ? "✓" : "✗"} {label}{" "}
+                        {count > 0 ? `— ${count} ${count === 1 ? "photo" : "photos"}` : "missing"}
+                        {twoSided && count === 1 && (
+                          <span className="text-warning"> (only one side taken)</span>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             </div>
