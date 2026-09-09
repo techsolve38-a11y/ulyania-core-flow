@@ -452,10 +452,23 @@ export default function Applications() {
               <div className="p-4 rounded-lg bg-secondary/50">
                 <h4 className="text-sm font-medium text-foreground mb-2">Documents</h4>
                 <ul className="text-sm text-muted-foreground space-y-1">
-                  <li>{uploads["national-id"] ? "✓" : "✗"} National ID {uploads["national-id"] ? "uploaded" : "missing"}</li>
-                  <li>{uploads["business-photo"] ? "✓" : "✗"} Business photo {uploads["business-photo"] ? "uploaded" : "missing"}</li>
-                  <li>{uploads["application-form"] ? "✓" : "✗"} Application form {uploads["application-form"] ? "uploaded" : "missing"}</li>
-                  <li>{uploads["guarantor-id"] ? "✓" : "✗"} Guarantor ID {uploads["guarantor-id"] ? "uploaded" : "missing"}</li>
+                  {[
+                    { key: "national-id", label: "National ID", twoSided: true },
+                    { key: "business-photo", label: "Business photo", twoSided: false },
+                    { key: "application-form", label: "Application form", twoSided: false },
+                    { key: "guarantor-id", label: "Guarantor ID", twoSided: true },
+                  ].map(({ key, label, twoSided }) => {
+                    const count = uploads[key]?.length || 0;
+                    return (
+                      <li key={key}>
+                        {count > 0 ? "✓" : "✗"} {label}{" "}
+                        {count > 0 ? `— ${count} ${count === 1 ? "photo" : "photos"}` : "missing"}
+                        {twoSided && count === 1 && (
+                          <span className="text-warning"> (only one side taken)</span>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             </div>
