@@ -359,39 +359,41 @@ export default function Applications() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <DocumentUploadCard
                 label="National ID"
-                description="Front and back photos"
+                description="Take the front, then the back"
                 icon="camera"
                 folder="national-id"
-                uploadedPath={uploads["national-id"]}
-                onUploaded={(path) => setUploads((u) => ({ ...u, "national-id": path }))}
-                onRemoved={() => setUploads((u) => { const n = { ...u }; delete n["national-id"]; return n; })}
+                slotLabels={["Front", "Back"]}
+                paths={uploads["national-id"]}
+                onUploaded={(path) => addUpload("national-id", path)}
+                onRemoved={(path) => removeUpload("national-id", path)}
               />
               <DocumentUploadCard
                 label="Business Photo"
                 description="Shop or workspace"
                 icon="camera"
                 folder="business-photo"
-                uploadedPath={uploads["business-photo"]}
-                onUploaded={(path) => setUploads((u) => ({ ...u, "business-photo": path }))}
-                onRemoved={() => setUploads((u) => { const n = { ...u }; delete n["business-photo"]; return n; })}
+                paths={uploads["business-photo"]}
+                onUploaded={(path) => addUpload("business-photo", path)}
+                onRemoved={(path) => removeUpload("business-photo", path)}
               />
               <DocumentUploadCard
                 label="Application Form"
                 description="Signed physical form (PDF/Image)"
                 icon="file"
                 folder="application-form"
-                uploadedPath={uploads["application-form"]}
-                onUploaded={(path) => setUploads((u) => ({ ...u, "application-form": path }))}
-                onRemoved={() => setUploads((u) => { const n = { ...u }; delete n["application-form"]; return n; })}
+                paths={uploads["application-form"]}
+                onUploaded={(path) => addUpload("application-form", path)}
+                onRemoved={(path) => removeUpload("application-form", path)}
               />
               <DocumentUploadCard
                 label="Guarantor ID"
-                description="Required for new clients"
+                description="Take the front, then the back"
                 icon="camera"
                 folder="guarantor-id"
-                uploadedPath={uploads["guarantor-id"]}
-                onUploaded={(path) => setUploads((u) => ({ ...u, "guarantor-id": path }))}
-                onRemoved={() => setUploads((u) => { const n = { ...u }; delete n["guarantor-id"]; return n; })}
+                slotLabels={["Front", "Back"]}
+                paths={uploads["guarantor-id"]}
+                onUploaded={(path) => addUpload("guarantor-id", path)}
+                onRemoved={(path) => removeUpload("guarantor-id", path)}
               />
             </div>
 
