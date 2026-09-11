@@ -10,6 +10,7 @@ import { WeeklySchedule } from "@/components/dashboard/WeeklySchedule";
 import { supabase } from "@/integrations/supabase/client";
 import { RecordCashCollectionDialog } from "@/components/collections/RecordCashCollectionDialog";
 import { PastePaymentDialog } from "@/components/payments/PastePaymentDialog";
+import { PendingApprovals } from "@/components/dashboard/PendingApprovals";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 const fmtKES = (n: number) =>
@@ -177,6 +178,8 @@ export default function Dashboard() {
         </div>
 
         <div className="space-y-4">
+          {canPostPayments && <PendingApprovals />}
+
           <div className="metric-card">
             <h3 className="text-sm font-medium text-muted-foreground mb-4">Today's Summary</h3>
             <div className="space-y-4">

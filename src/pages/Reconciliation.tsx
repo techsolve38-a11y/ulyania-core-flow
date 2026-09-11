@@ -33,6 +33,7 @@ interface ReconTx {
   provider_transaction_id: string | null;
   provider_status: string | null;
   provider_payload: Record<string, unknown> | null;
+  created_by: string | null;
   clients?: { name: string; client_code: string } | null;
 }
 
@@ -47,10 +48,10 @@ interface LoanOpt {
 }
 
 const STATUS_TABS = [
+  { key: "pending_approval", label: "Field collections" },
   { key: "all", label: "All pending" },
   { key: "matched", label: "Suggested match" },
   { key: "unmatched", label: "Unmatched" },
-  { key: "pending_approval", label: "Awaiting payment" },
 ] as const;
 
 const kes = (n: number) =>
@@ -90,7 +91,7 @@ function allocate(amount: number, loan: LoanOpt | null) {
 export default function Reconciliation() {
   const { user, loading: userLoading } = useCurrentUser();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<(typeof STATUS_TABS)[number]["key"]>("all");
+  const [tab, setTab] = useState<(typeof STATUS_TABS)[number]["key"]>("pending_approval");
   const [active, setActive] = useState<ReconTx | null>(null);
   const [rejectTarget, setRejectTarget] = useState<ReconTx | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -110,7 +111,7 @@ export default function Reconciliation() {
       const { data, error } = await supabase
         .from("transactions")
         .select(
-          "id, transaction_date, description, credit, match_status, match_confidence, match_reason, client_id, loan_id, payment_phone, payment_provider, provider_transaction_id, provider_status, provider_payload, clients(name, client_code)"
+          "id, transaction_date, description, credit, match_status, match_confidence, match_reason, client_id, loan_id, payment_phone, payment_provider, provider_transaction_id, provider_status, provider_payload, created_by, clients(name, client_code)"
         )
         .in("match_status", statuses)
         .gt("credit", 0)
@@ -120,6 +121,60 @@ export default function Reconciliation() {
       return (data || []) as unknown as ReconTx[];
     },
   });
+
+  const { data: counts, refetch: refetchCounts } = useQuery({
+    queryKey: ["reconciliation-counts"],
+    enabled: !!isStaff,
+    queryFn: async () => {
+      const statuses = ["pending_approval", "matched", "unmatched"];
+      const results = await Promise.all(
+        statuses.map((s) =>
+          supabase
+            .from("transactions")
+            .select("id", { count: "exact", head: true })
+            .eq("match_status", s)
+            .gt("credit", 0)
+        )
+      );
+      const map: Record<string, number> = {};
+      statuses.forEach((s, i) => { map[s] = results[i].count ?? 0; });
+      map.all = statuses.reduce((sum, s) => sum + (map[s] || 0), 0);
+      return map;
+    },
+  });
+
+  const officerIds = useMemo(
+    () => Array.from(new Set((rows || []).map((r) => r.created_by).filter(Boolean))) as string[],
+    [rows]
+  );
+
+  const { data: officers } = useQuery({
+    queryKey: ["reconciliation-officers", officerIds.join(",")],
+    enabled: officerIds.length > 0,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("user_id, full_name")
+        .in("user_id", officerIds);
+      const map: Record<string, string> = {};
+      (data || []).forEach((p: any) => { if (p.full_name) map[p.user_id] = p.full_name; });
+      return map;
+    },
+  });
+
+  // Live refresh so a newly submitted collection appears without a manual reload.
+  useEffect(() => {
+    if (!isStaff) return;
+    const channel = supabase
+      .channel("reconciliation-live")
+      .on("postgres_changes", { event: "*", schema: "public", table: "transactions" }, () => {
+        refetch();
+        refetchCounts();
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [isStaff, refetch, refetchCounts]);
+
 
   const submitReject = async () => {
     if (!rejectTarget || rejectReason.trim().length < 3) return;
@@ -136,6 +191,7 @@ export default function Reconciliation() {
     setRejectTarget(null);
     setRejectReason("");
     refetch();
+    refetchCounts();
   };
 
   if (userLoading) {
@@ -148,15 +204,23 @@ export default function Reconciliation() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Payment Reconciliation</h1>
         <p className="text-sm text-muted-foreground">
-          Incoming paybill payments. Nothing affects a loan balance until you approve it here.
+          Field collections and incoming paybill payments. Nothing affects a loan balance until you approve it here.
         </p>
       </div>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
         <TabsList className="flex-wrap h-auto">
-          {STATUS_TABS.map((t) => (
-            <TabsTrigger key={t.key} value={t.key}>{t.label}</TabsTrigger>
-          ))}
+          {STATUS_TABS.map((t) => {
+            const count = counts?.[t.key] ?? 0;
+            return (
+              <TabsTrigger key={t.key} value={t.key} className="gap-1.5">
+                {t.label}
+                {count > 0 && (
+                  <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">{count}</Badge>
+                )}
+              </TabsTrigger>
+            );
+          })}
         </TabsList>
       </Tabs>
 
@@ -193,6 +257,18 @@ export default function Reconciliation() {
                         <span className="text-muted-foreground"> · {payer.phone || tx.payment_phone}</span>
                       )}
                     </p>
+                    {tx.match_status === "pending_approval" && (
+                      <p className="text-sm text-muted-foreground">
+                        {tx.clients ? (
+                          <>Client: <span className="font-medium text-foreground">{tx.clients.name}</span> ({tx.clients.client_code}) · </>
+                        ) : "No client selected · "}
+                        Submitted by{" "}
+                        <span className="font-medium text-foreground">
+                          {(tx.created_by && officers?.[tx.created_by]) || "staff"}
+                        </span>
+                        {tx.payment_provider === "tuma" ? " · M-Pesa request" : " · cash collection"}
+                      </p>
+                    )}
                     {tx.match_status === "matched" && tx.clients && (
                       <p className="text-sm text-muted-foreground">
                         Suggested: <span className="font-medium text-foreground">{tx.clients.name}</span>{" "}
@@ -226,7 +302,7 @@ export default function Reconciliation() {
         <ApprovalDialog
           tx={active}
           onClose={() => setActive(null)}
-          onDone={() => { setActive(null); refetch(); }}
+          onDone={() => { setActive(null); refetch(); refetchCounts(); }}
         />
       )}
 
