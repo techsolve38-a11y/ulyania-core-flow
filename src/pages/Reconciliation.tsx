@@ -203,7 +203,7 @@ export default function Reconciliation() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Payment Reconciliation</h1>
         <p className="text-sm text-muted-foreground">
-          Incoming paybill payments. Nothing affects a loan balance until you approve it here.
+          Field collections and incoming paybill payments. Nothing affects a loan balance until you approve it here.
         </p>
       </div>
 
