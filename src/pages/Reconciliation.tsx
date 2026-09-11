@@ -191,6 +191,7 @@ export default function Reconciliation() {
     setRejectTarget(null);
     setRejectReason("");
     refetch();
+    refetchCounts();
   };
 
   if (userLoading) {
@@ -301,7 +302,7 @@ export default function Reconciliation() {
         <ApprovalDialog
           tx={active}
           onClose={() => setActive(null)}
-          onDone={() => { setActive(null); refetch(); }}
+          onDone={() => { setActive(null); refetch(); refetchCounts(); }}
         />
       )}
 
