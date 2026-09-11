@@ -33,6 +33,7 @@ const primaryNav = [
 
 const moreNav: NavItem[] = [
   { name: "Record Collection", href: "/my-collections", icon: HandCoins },
+  { name: "Request Payment", href: "/request-payment", icon: Smartphone },
   { name: "Review Applications", href: "/applications/list", icon: FileText },
   { name: "Expenses", href: "/expenses", icon: Receipt },
   { name: "Ledger", href: "/ledger", icon: BookOpen },

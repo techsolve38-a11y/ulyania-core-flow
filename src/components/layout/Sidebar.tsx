@@ -30,6 +30,7 @@ const navigation: NavItem[] = [
   { name: "New Application", href: "/applications", icon: FileText },
   { name: "Review Applications", href: "/applications/list", icon: FileText },
   { name: "My Collections", href: "/my-collections", icon: HandCoins },
+  { name: "Request Payment", href: "/request-payment", icon: Smartphone },
   { name: "Expenses", href: "/expenses", icon: Receipt },
   { name: "Ledger", href: "/ledger", icon: BookOpen },
   { name: "Transaction Review", href: "/suspense", icon: Inbox },

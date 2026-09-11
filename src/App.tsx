@@ -20,6 +20,7 @@ import ImportData from "@/pages/ImportData";
 import Suspense from "@/pages/Suspense";
 import Reconciliation from "@/pages/Reconciliation";
 import MyCollections from "@/pages/MyCollections";
+import RequestPayment from "@/pages/RequestPayment";
 import Auth from "@/pages/Auth";
 import ResetPassword from "@/pages/ResetPassword";
 import NotFound from "@/pages/NotFound";
@@ -48,6 +49,7 @@ const App = () => (
             <Route path="/suspense" element={<Suspense />} />
             <Route path="/reconciliation" element={<Reconciliation />} />
             <Route path="/my-collections" element={<MyCollections />} />
+            <Route path="/request-payment" element={<RequestPayment />} />
             <Route path="/reports" element={<Reports />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/import" element={<ImportData />} />
