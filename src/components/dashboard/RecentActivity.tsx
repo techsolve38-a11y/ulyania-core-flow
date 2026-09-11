@@ -60,7 +60,7 @@ export function RecentActivity() {
       (applications.data ?? []).forEach((a: any) => {
         items.push({
           id: `app-${a.id}`,
-          message: `New ${a.loan_type || ""} loan application from ${a.clients?.name ?? "client"}`.trim(),
+           message: `New ${a.loan_type || ""} loan application from ${a.clients?.name ?? clientsById.get(a.client_id)?.name ?? "client"}`.trim(),
           time: relTime(a.created_at),
           icon: Clock, iconColor: "text-info", bgColor: "bg-info/10",
           at: new Date(a.created_at).getTime(),

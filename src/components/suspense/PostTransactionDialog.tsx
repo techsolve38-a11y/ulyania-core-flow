@@ -145,18 +145,15 @@ export function PostTransactionDialog({ transaction, open, onOpenChange, onPoste
           <div className="grid grid-cols-3 gap-2">
             <div>
               <Label className="text-xs">Penalty</Label>
-              <Input type="number" value={allocation.penalty}
-                onChange={(e) => setAllocation((a) => ({ ...a, penalty: Number(e.target.value) || 0 }))} />
+              <Input type="number" value={allocation.penalty} readOnly />
             </div>
             <div>
               <Label className="text-xs">Interest</Label>
-              <Input type="number" value={allocation.interest}
-                onChange={(e) => setAllocation((a) => ({ ...a, interest: Number(e.target.value) || 0 }))} />
+              <Input type="number" value={allocation.interest} readOnly />
             </div>
             <div>
               <Label className="text-xs">Principal</Label>
-              <Input type="number" value={allocation.principal}
-                onChange={(e) => setAllocation((a) => ({ ...a, principal: Number(e.target.value) || 0 }))} />
+              <Input type="number" value={allocation.principal} readOnly />
             </div>
           </div>
 

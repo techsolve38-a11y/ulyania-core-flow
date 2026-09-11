@@ -45,6 +45,7 @@ export default function Loans() {
         : { data: [], error: null };
       if (clientsError) throw clientsError;
       const clientsById = new Map((clients || []).map((client) => [client.id, client.name]));
+      const appsByLoan = new Map((appsRes.data || []).filter((app) => app.disbursed_loan_id).map((app) => [app.disbursed_loan_id, app]));
       const applications = (appsRes.data || []).map((app) => ({
         id: app.id,
         clientName: (app.clients as any)?.name || app.client_code,
@@ -59,11 +60,12 @@ export default function Loans() {
       }));
       const liveLoans = (loansRes.data || []).map((loan) => {
         const outstanding = Number(loan.outstanding_principal) + Number(loan.outstanding_interest) + Number(loan.outstanding_penalty);
+        const app = appsByLoan.get(loan.id);
         return {
           id: loan.id,
           clientName: clientsById.get(loan.client_id) || loan.client_code,
           clientId: loan.client_id,
-          type: "MSME" as const,
+          type: String(app?.loan_type || "msme").toLowerCase().includes("salary") ? ("Salary" as const) : ("MSME" as const),
           principal: Number(loan.principal),
           interestRate: loan.principal ? Math.round((Number(loan.interest_amount) / Number(loan.principal)) * 100) : 0,
           status: loan.status as any,

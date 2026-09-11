@@ -17,6 +17,11 @@ Deno.serve(async (req) => {
     if (!authHeader?.startsWith("Bearer ")) return json({ error: "Unauthorized" }, 401);
     const { data: { user } } = await supabase.auth.getUser(authHeader.replace("Bearer ", ""));
     if (!user) return json({ error: "Unauthorized" }, 401);
+    const callerSupabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: authHeader } } },
+    );
 
     const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", user.id);
     const isStaff = (roles || []).some((r) => ["admin", "back_office"].includes(r.role as string));
@@ -64,7 +69,7 @@ Deno.serve(async (req) => {
     const loanId: string | null = body.loan_id ?? tx.loan_id;
     if (!clientId || !loanId) return json({ error: "A client and loan must be selected before posting" }, 400);
 
-    const { data: alloc, error: postError } = await supabase.rpc("post_existing_payment", {
+    const { data: alloc, error: postError } = await callerSupabase.rpc("post_existing_payment", {
       _transaction_id: transactionId,
       _client_id: clientId,
       _loan_id: loanId,
