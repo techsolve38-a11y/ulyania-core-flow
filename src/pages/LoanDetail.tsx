@@ -155,7 +155,7 @@ export default function LoanDetail() {
   const [acting, setActing] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
 
-  const { data: loan, isLoading } = useQuery({
+  const { data: loan, isLoading, isError } = useQuery({
     queryKey: ["loan-detail", id],
     queryFn: () => fetchLoan(id!),
     enabled: !!id,
@@ -246,7 +246,7 @@ export default function LoanDetail() {
     );
   }
 
-  if (!loan) {
+  if (isError || !loan) {
     return (
       <div className="space-y-6">
         <div className="flex items-center gap-4">
@@ -255,13 +255,13 @@ export default function LoanDetail() {
               <ArrowLeft className="w-5 h-5" />
             </Button>
           </Link>
-          <h1 className="text-2xl font-semibold">Loan Not Found</h1>
+           <h1 className="text-2xl font-semibold">{isError ? "Could not Load Loan" : "Loan Not Found"}</h1>
         </div>
         <Card>
           <CardContent className="py-12 text-center">
             <CreditCard className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
             <p className="text-muted-foreground">
-              The loan you're looking for doesn't exist or has been removed.
+               {isError ? "The loan could not be loaded. Please try again." : "The loan you're looking for doesn't exist or has been removed."}
             </p>
             <Link to="/loans">
               <Button className="mt-4">Back to Loans</Button>
