@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-type LoanStatus = "applied" | "approved" | "pending" | "active" | "overdue" | "restructured" | "closed" | "written-off" | "reversed";
+type LoanStatus = "applied" | "approved" | "rejected" | "pending" | "active" | "overdue" | "restructured" | "closed" | "written-off" | "reversed";
 
 interface LoanStatusBadgeProps {
   status: LoanStatus;
@@ -9,6 +9,7 @@ interface LoanStatusBadgeProps {
 const statusConfig: Record<LoanStatus, { label: string; className: string }> = {
   applied: { label: "Applied", className: "bg-info/10 text-info" },
   approved: { label: "Approved", className: "bg-success/10 text-success" },
+  rejected: { label: "Rejected", className: "bg-destructive/10 text-destructive" },
   pending: { label: "Pending Disbursement", className: "bg-warning/10 text-warning" },
   active: { label: "Active", className: "bg-success/10 text-success" },
   overdue: { label: "Overdue", className: "bg-destructive/10 text-destructive" },
