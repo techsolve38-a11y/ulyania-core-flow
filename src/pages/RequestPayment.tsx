@@ -79,7 +79,8 @@ export default function RequestPayment() {
           `name.ilike.%${term}%,client_code.ilike.%${term}%,phone.ilike.%${term}%,mpesa_phone.ilike.%${term}%`
         );
       }
-      const { data } = await query;
+      const { data, error } = await query;
+      if (error) { toast.error("Could not load clients"); return; }
       if (!cancelled) setClients((data || []) as ClientOpt[]);
     };
     const t = setTimeout(run, 200);
@@ -94,7 +95,8 @@ export default function RequestPayment() {
       .eq("client_id", clientId)
       .in("status", ["active", "overdue"])
       .order("due_date", { ascending: true })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) { toast.error("Could not load this client's loans"); setLoans([]); return; }
         const list = (data || []) as LoanOpt[];
         setLoans(list);
         setLoanId(list.length === 1 ? list[0].id : null);
@@ -111,19 +113,26 @@ export default function RequestPayment() {
     setAmount(total > 0 ? String(Math.round(total)) : "");
   }, [selectedLoan]);
 
-  const { data: recent, refetch } = useQuery({
+  const { data: recent, isError: recentError, refetch } = useQuery({
     queryKey: ["my-payment-requests", user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("transactions")
-        .select("id, transaction_date, credit, match_status, payment_phone, provider_reference, provider_status, rejection_reason, clients:client_id(name, client_code)")
+        .select("id, transaction_date, credit, match_status, payment_phone, provider_reference, provider_status, rejection_reason, client_id")
         .eq("created_by", user!.id)
         .eq("payment_provider", "tuma")
         .order("transaction_date", { ascending: false })
         .limit(20);
       if (error) throw error;
-      return (data || []) as any[];
+      const rows = (data || []) as any[];
+      const ids = [...new Set(rows.map((row) => row.client_id).filter(Boolean))] as string[];
+      if (!ids.length) return rows;
+      const { data: clients, error: clientsError } = await supabase
+        .from("clients").select("id, name, client_code").in("id", ids);
+      if (clientsError) throw clientsError;
+      const byId = new Map((clients || []).map((client) => [client.id, client]));
+      return rows.map((row) => ({ ...row, clients: row.client_id ? byId.get(row.client_id) || null : null }));
     },
   });
 
@@ -271,7 +280,9 @@ export default function RequestPayment() {
 
       <div className="space-y-3">
         <h2 className="text-lg font-semibold">My recent requests</h2>
-        {!recent || recent.length === 0 ? (
+        {recentError ? (
+          <Card className="p-8 text-center text-sm text-destructive">Could not load recent requests.</Card>
+        ) : !recent || recent.length === 0 ? (
           <Card className="p-8 text-center text-sm text-muted-foreground">No payment requests yet.</Card>
         ) : (
           recent.map((tx) => (

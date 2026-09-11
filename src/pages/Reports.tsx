@@ -46,11 +46,12 @@ function download(filename: string, csv: string) {
 async function generate(id: ReportId): Promise<Record<string, any>[]> {
   switch (id) {
     case "daily-collections": {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("transactions")
         .select("posted_at, credit, client_id, loan_id, allocation")
         .eq("match_status", "posted")
         .order("posted_at", { ascending: false });
+      if (error) throw error;
       return (data || []).map((t) => ({
         posted_at: t.posted_at,
         amount: t.credit,
@@ -62,17 +63,20 @@ async function generate(id: ReportId): Promise<Record<string, any>[]> {
       }));
     }
     case "portfolio-status": {
-      const { data } = await supabase.from("loans").select("*");
+      const { data, error } = await supabase.from("loans").select("*");
+      if (error) throw error;
       return (data || []) as any[];
     }
     case "par-report": {
-      const { data } = await supabase.from("loans").select("*").in("status", ["overdue"]);
+      const { data, error } = await supabase.from("loans").select("*").in("status", ["overdue"]);
+      if (error) throw error;
       return (data || []) as any[];
     }
     case "officer-performance": {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("loan_applications")
         .select("created_by, status, principal");
+      if (error) throw error;
       const grouped: Record<string, { user: string; count: number; total: number }> = {};
       (data || []).forEach((row: any) => {
         const k = row.created_by || "unknown";
@@ -83,10 +87,11 @@ async function generate(id: ReportId): Promise<Record<string, any>[]> {
       return Object.values(grouped);
     }
     case "penalty-report": {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("loans")
         .select("id, client_code, outstanding_penalty, status")
         .gt("outstanding_penalty", 0);
+      if (error) throw error;
       return (data || []) as any[];
     }
     case "sms-log":
@@ -139,14 +144,14 @@ export default function Reports() {
                   variant="outline"
                   size="sm"
                   onClick={() => handleExport(report.id)}
-                  disabled={busy === report.id}
+                  disabled={busy === report.id || report.id === "sms-log"}
                 >
                   {busy === report.id ? (
                     <Loader2 className="w-3 h-3 mr-1 animate-spin" />
                   ) : (
                     <Download className="w-3 h-3 mr-1" />
                   )}
-                  Export CSV
+                  {report.id === "sms-log" ? "Not configured" : "Export CSV"}
                 </Button>
               </div>
             </CardContent>

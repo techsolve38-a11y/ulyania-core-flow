@@ -33,18 +33,25 @@ const statusLabel = (s: string) =>
 export default function MyCollections() {
   const { user } = useCurrentUser();
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["my-collections", user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("transactions")
-        .select("id, transaction_date, credit, description, match_status, rejection_reason, client_id, clients:client_id(name, client_code)")
+        .select("id, transaction_date, credit, description, match_status, rejection_reason, client_id")
         .eq("created_by", user!.id)
         .order("transaction_date", { ascending: false })
         .limit(200);
       if (error) throw error;
-      return (data || []) as unknown as Row[];
+      const rows = (data || []) as Row[];
+      const clientIds = [...new Set(rows.map((row) => row.client_id).filter(Boolean))] as string[];
+      if (!clientIds.length) return rows;
+      const { data: clients, error: clientsError } = await supabase
+        .from("clients").select("id, name, client_code").in("id", clientIds);
+      if (clientsError) throw clientsError;
+      const byId = new Map((clients || []).map((client) => [client.id, client]));
+      return rows.map((row) => ({ ...row, clients: row.client_id ? byId.get(row.client_id) || null : null }));
     },
   });
 
@@ -62,6 +69,8 @@ export default function MyCollections() {
         <div className="flex justify-center py-12">
           <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
         </div>
+      ) : isError ? (
+        <Card className="p-8 text-center text-destructive">Could not load your collections. Please try again.</Card>
       ) : !data || data.length === 0 ? (
         <Card className="p-8 text-center text-muted-foreground">
           No collections submitted yet.

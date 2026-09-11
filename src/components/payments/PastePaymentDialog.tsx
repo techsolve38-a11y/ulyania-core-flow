@@ -151,13 +151,6 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
 
     setSubmitting(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-
-      const newPenalty = Math.max(0, Number(loan.outstanding_penalty) - allocation.penalty);
-      const newInterest = Math.max(0, Number(loan.outstanding_interest) - allocation.interest);
-      const newPrincipal = Math.max(0, Number(loan.outstanding_principal) - allocation.principal);
-      const closed = newPenalty + newInterest + newPrincipal < 0.01;
-
       // Build description that surfaces ref + date in the repayment history
       const parts: string[] = [];
       if (parsed?.mpesa_code) parts.push(`Ref ${parsed.mpesa_code}`);
@@ -168,41 +161,17 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
       const summary = parsed?.raw_summary || text.trim().slice(0, 200);
       const description = parts.length ? `${parts.join(" • ")} — ${summary}` : summary;
 
-      // Insert transaction first
-      const { error: txErr } = await supabase
-        .from("transactions")
-        .insert({
-          transaction_date: parsed?.transaction_date || new Date().toISOString(),
-          description,
-          credit: amount,
-          debit: 0,
-          running_balance: 0,
-          match_status: "posted",
-          match_confidence: 1,
-          match_reason: parsed?.mpesa_code
-            ? `Posted via Paste Payment SMS tool (Ref ${parsed.mpesa_code})`
-            : "Posted via Paste Payment SMS tool",
-          client_id: clientId,
-          loan_id: loanId,
-          allocation: { ...allocation, unallocated },
-          created_by: user?.id ?? null,
-          posted_at: new Date().toISOString(),
-          posted_by: user?.id ?? null,
-        });
-      if (txErr) throw txErr;
+      const { error } = await supabase.rpc("record_manual_payment", {
+        _loan_id: loanId,
+        _amount: amount,
+        _transaction_date: parsed?.transaction_date || new Date().toISOString(),
+        _description: description,
+        _provider_transaction_id: parsed?.mpesa_code || null,
+        _provider_payload: { parsed, original_message: text.trim() },
+      });
+      if (error) throw error;
 
-      const { error: loanErr } = await supabase
-        .from("loans")
-        .update({
-          outstanding_penalty: newPenalty,
-          outstanding_interest: newInterest,
-          outstanding_principal: newPrincipal,
-          status: closed ? "closed" : loan.status,
-        })
-        .eq("id", loanId);
-      if (loanErr) throw loanErr;
-
-      toast.success(closed ? "Posted — loan fully repaid 🎉" : "Payment posted");
+      toast.success(amount >= Number(loan.outstanding_penalty) + Number(loan.outstanding_interest) + Number(loan.outstanding_principal) - 0.01 ? "Posted — loan fully repaid" : "Payment posted");
       setOpen(false);
       onPosted?.();
     } catch (e: any) {
