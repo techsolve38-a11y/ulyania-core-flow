@@ -178,6 +178,8 @@ export default function Dashboard() {
         </div>
 
         <div className="space-y-4">
+          {canPostPayments && <PendingApprovals />}
+
           <div className="metric-card">
             <h3 className="text-sm font-medium text-muted-foreground mb-4">Today's Summary</h3>
             <div className="space-y-4">
