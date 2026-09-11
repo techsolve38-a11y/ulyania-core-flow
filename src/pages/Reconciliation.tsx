@@ -33,6 +33,7 @@ interface ReconTx {
   provider_transaction_id: string | null;
   provider_status: string | null;
   provider_payload: Record<string, unknown> | null;
+  created_by: string | null;
   clients?: { name: string; client_code: string } | null;
 }
 
