@@ -103,7 +103,7 @@ export default function Reconciliation() {
     if (!userLoading && user && !isStaff) navigate("/", { replace: true });
   }, [userLoading, user, isStaff, navigate]);
 
-  const { data: rows, isLoading, refetch } = useQuery({
+  const { data: rows, isLoading, isError, refetch } = useQuery({
     queryKey: ["reconciliation", tab],
     enabled: !!isStaff,
     queryFn: async () => {
@@ -111,14 +111,28 @@ export default function Reconciliation() {
       const { data, error } = await supabase
         .from("transactions")
         .select(
-          "id, transaction_date, description, credit, match_status, match_confidence, match_reason, client_id, loan_id, payment_phone, payment_provider, provider_transaction_id, provider_status, provider_payload, created_by, clients(name, client_code)"
+          "id, transaction_date, description, credit, match_status, match_confidence, match_reason, client_id, loan_id, payment_phone, payment_provider, provider_transaction_id, provider_status, provider_payload, created_by"
         )
         .in("match_status", statuses)
         .gt("credit", 0)
         .order("transaction_date", { ascending: false })
         .limit(200);
       if (error) throw error;
-      return (data || []) as unknown as ReconTx[];
+      const transactions = (data || []) as unknown as ReconTx[];
+      const clientIds = Array.from(new Set(transactions.map((tx) => tx.client_id).filter(Boolean))) as string[];
+      if (clientIds.length === 0) return transactions;
+
+      const { data: clients, error: clientsError } = await supabase
+        .from("clients")
+        .select("id, name, client_code")
+        .in("id", clientIds);
+      if (clientsError) throw clientsError;
+
+      const clientsById = new Map((clients || []).map((client) => [client.id, client]));
+      return transactions.map((tx) => ({
+        ...tx,
+        clients: tx.client_id ? clientsById.get(tx.client_id) ?? null : null,
+      }));
     },
   });
 
@@ -226,6 +240,12 @@ export default function Reconciliation() {
 
       {isLoading ? (
         <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+      ) : isError ? (
+        <Card className="p-10 text-center">
+          <XCircle className="w-8 h-8 mx-auto mb-3 text-destructive" />
+          <p className="text-sm font-medium">Could not load payments.</p>
+          <p className="text-sm text-muted-foreground mt-1">Please refresh the page and try again.</p>
+        </Card>
       ) : !rows || rows.length === 0 ? (
         <Card className="p-10 text-center">
           <Inbox className="w-8 h-8 mx-auto mb-3 text-muted-foreground" />
