@@ -91,7 +91,7 @@ function allocate(amount: number, loan: LoanOpt | null) {
 export default function Reconciliation() {
   const { user, loading: userLoading } = useCurrentUser();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<(typeof STATUS_TABS)[number]["key"]>("all");
+  const [tab, setTab] = useState<(typeof STATUS_TABS)[number]["key"]>("pending_approval");
   const [active, setActive] = useState<ReconTx | null>(null);
   const [rejectTarget, setRejectTarget] = useState<ReconTx | null>(null);
   const [rejectReason, setRejectReason] = useState("");
