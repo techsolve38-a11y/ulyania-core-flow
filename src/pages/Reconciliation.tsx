@@ -111,7 +111,7 @@ export default function Reconciliation() {
       const { data, error } = await supabase
         .from("transactions")
         .select(
-          "id, transaction_date, description, credit, match_status, match_confidence, match_reason, client_id, loan_id, payment_phone, payment_provider, provider_transaction_id, provider_status, provider_payload, clients(name, client_code)"
+          "id, transaction_date, description, credit, match_status, match_confidence, match_reason, client_id, loan_id, payment_phone, payment_provider, provider_transaction_id, provider_status, provider_payload, created_by, clients(name, client_code)"
         )
         .in("match_status", statuses)
         .gt("credit", 0)
@@ -121,6 +121,60 @@ export default function Reconciliation() {
       return (data || []) as unknown as ReconTx[];
     },
   });
+
+  const { data: counts, refetch: refetchCounts } = useQuery({
+    queryKey: ["reconciliation-counts"],
+    enabled: !!isStaff,
+    queryFn: async () => {
+      const statuses = ["pending_approval", "matched", "unmatched"];
+      const results = await Promise.all(
+        statuses.map((s) =>
+          supabase
+            .from("transactions")
+            .select("id", { count: "exact", head: true })
+            .eq("match_status", s)
+            .gt("credit", 0)
+        )
+      );
+      const map: Record<string, number> = {};
+      statuses.forEach((s, i) => { map[s] = results[i].count ?? 0; });
+      map.all = statuses.reduce((sum, s) => sum + (map[s] || 0), 0);
+      return map;
+    },
+  });
+
+  const officerIds = useMemo(
+    () => Array.from(new Set((rows || []).map((r) => r.created_by).filter(Boolean))) as string[],
+    [rows]
+  );
+
+  const { data: officers } = useQuery({
+    queryKey: ["reconciliation-officers", officerIds.join(",")],
+    enabled: officerIds.length > 0,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("user_id, full_name")
+        .in("user_id", officerIds);
+      const map: Record<string, string> = {};
+      (data || []).forEach((p: any) => { if (p.full_name) map[p.user_id] = p.full_name; });
+      return map;
+    },
+  });
+
+  // Live refresh so a newly submitted collection appears without a manual reload.
+  useEffect(() => {
+    if (!isStaff) return;
+    const channel = supabase
+      .channel("reconciliation-live")
+      .on("postgres_changes", { event: "*", schema: "public", table: "transactions" }, () => {
+        refetch();
+        refetchCounts();
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [isStaff, refetch, refetchCounts]);
+
 
   const submitReject = async () => {
     if (!rejectTarget || rejectReason.trim().length < 3) return;
