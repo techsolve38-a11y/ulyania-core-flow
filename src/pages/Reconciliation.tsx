@@ -209,9 +209,17 @@ export default function Reconciliation() {
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
         <TabsList className="flex-wrap h-auto">
-          {STATUS_TABS.map((t) => (
-            <TabsTrigger key={t.key} value={t.key}>{t.label}</TabsTrigger>
-          ))}
+          {STATUS_TABS.map((t) => {
+            const count = counts?.[t.key] ?? 0;
+            return (
+              <TabsTrigger key={t.key} value={t.key} className="gap-1.5">
+                {t.label}
+                {count > 0 && (
+                  <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">{count}</Badge>
+                )}
+              </TabsTrigger>
+            );
+          })}
         </TabsList>
       </Tabs>
 
