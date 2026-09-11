@@ -49,7 +49,8 @@ export function PostTransactionDialog({ transaction, open, onOpenChange, onPoste
 
   // Load clients (light list) for picker
   useEffect(() => {
-    supabase.from("clients").select("id, name, client_code").order("name").then(({ data }) => {
+    supabase.from("clients").select("id, name, client_code").order("name").then(({ data, error }) => {
+      if (error) { toast.error("Could not load clients"); return; }
       setClients((data || []) as ClientOpt[]);
     });
   }, []);
@@ -62,7 +63,8 @@ export function PostTransactionDialog({ transaction, open, onOpenChange, onPoste
       .eq("client_id", clientId)
       .in("status", ["active", "overdue"])
       .order("due_date", { ascending: true })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) { toast.error("Could not load this client's loans"); setLoans([]); return; }
         const list = (data || []) as LoanOpt[];
         setLoans(list);
         if (!loanId && list.length === 1) setLoanId(list[0].id);

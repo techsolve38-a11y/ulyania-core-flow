@@ -69,7 +69,8 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
   // Lazy-load client list once parsed (so manual pick works)
   useEffect(() => {
     if (!parsed) return;
-    supabase.from("clients").select("id, name, client_code").order("name").then(({ data }) => {
+    supabase.from("clients").select("id, name, client_code").order("name").then(({ data, error }) => {
+      if (error) { toast.error("Could not load clients"); return; }
       setClients((data || []) as ClientOpt[]);
     });
   }, [parsed]);
@@ -82,7 +83,8 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
       .eq("client_id", clientId)
       .in("status", ["active", "overdue"])
       .order("due_date", { ascending: true })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) { toast.error("Could not load this client's loans"); setLoans([]); return; }
         const list = (data || []) as LoanOpt[];
         setLoans(list);
         if (list.length === 1 && !loanId) setLoanId(list[0].id);

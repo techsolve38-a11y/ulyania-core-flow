@@ -37,13 +37,21 @@ Deno.serve(async (req) => {
       .eq("id", loanId)
       .maybeSingle();
     if (!loan) return json({ error: "Loan not found" }, 404);
+    if (!["active", "overdue"].includes(loan.status)) {
+      return json({ error: "Payment requests can only be sent for active or overdue loans" }, 400);
+    }
 
     const { data: client } = await supabase
       .from("clients")
-      .select("id, name, phone, mpesa_phone")
+      .select("id, name, phone, mpesa_phone, assigned_officer_id")
       .eq("id", loan.client_id)
       .maybeSingle();
     if (!client) return json({ error: "Client not found" }, 404);
+    const isFieldOfficer = (roles || []).some((r) => r.role === "field_officer");
+    const isPrivileged = (roles || []).some((r) => ["admin", "back_office"].includes(r.role as string));
+    if (isFieldOfficer && !isPrivileged && client.assigned_officer_id !== user.id) {
+      return json({ error: "This client is not assigned to you" }, 403);
+    }
 
     const phone = normalizePhone(body.phone || client.mpesa_phone || client.phone);
     if (!phone) return json({ error: "No valid phone number for this client" }, 400);

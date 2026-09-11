@@ -398,7 +398,8 @@ function ApprovalDialog({ tx, onClose, onDone }: { tx: ReconTx; onClose: () => v
       .eq("client_id", clientId)
       .in("status", ["active", "overdue"])
       .order("due_date", { ascending: true })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) { toast.error("Could not load this client's loans"); setLoans([]); return; }
         const list = (data || []) as LoanOpt[];
         setLoans(list);
         setLoanId((prev) => (prev && list.some((l) => l.id === prev) ? prev : list.length === 1 ? list[0].id : null));
