@@ -256,6 +256,18 @@ export default function Reconciliation() {
                         <span className="text-muted-foreground"> · {payer.phone || tx.payment_phone}</span>
                       )}
                     </p>
+                    {tx.match_status === "pending_approval" && (
+                      <p className="text-sm text-muted-foreground">
+                        {tx.clients ? (
+                          <>Client: <span className="font-medium text-foreground">{tx.clients.name}</span> ({tx.clients.client_code}) · </>
+                        ) : "No client selected · "}
+                        Submitted by{" "}
+                        <span className="font-medium text-foreground">
+                          {(tx.created_by && officers?.[tx.created_by]) || "staff"}
+                        </span>
+                        {tx.payment_provider === "tuma" ? " · M-Pesa request" : " · cash collection"}
+                      </p>
+                    )}
                     {tx.match_status === "matched" && tx.clients && (
                       <p className="text-sm text-muted-foreground">
                         Suggested: <span className="font-medium text-foreground">{tx.clients.name}</span>{" "}
