@@ -512,6 +512,15 @@ export type Database = {
       can_access_clients: { Args: { _user_id: string }; Returns: boolean }
       can_modify_transactions: { Args: { _user_id: string }; Returns: boolean }
       can_view_transactions: { Args: { _user_id: string }; Returns: boolean }
+      disburse_approved_loan: {
+        Args: {
+          _application_id: string
+          _disbursed_at: string
+          _due_date: string
+          _override_reason?: string
+        }
+        Returns: string
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -534,6 +543,21 @@ export type Database = {
           phone: string
           similarity: number
         }[]
+      }
+      post_existing_payment: {
+        Args: { _client_id: string; _loan_id: string; _transaction_id: string }
+        Returns: Json
+      }
+      record_manual_payment: {
+        Args: {
+          _amount: number
+          _description: string
+          _loan_id: string
+          _provider_payload?: Json
+          _provider_transaction_id?: string
+          _transaction_date: string
+        }
+        Returns: string
       }
       reverse_loan: {
         Args: { _loan_id: string; _reason: string }
