@@ -30,6 +30,13 @@ The hosted backend itself is healthy. The audit found these application-level co
 6. **Status names are inconsistent**
    - Imported payments use `auto_matched` and `suspense`, while the newer reconciliation flow uses `matched` and `unmatched`. Separate pages therefore show different slices of the same payment queue.
 
+7. **Two visible sections are not connected**
+   - The Ledger page is populated with fixed sample entries rather than saved transactions.
+   - The SMS Delivery Log report is a placeholder that always returns no data.
+
+8. **One dashboard action does not refresh its surrounding data**
+   - Recording a cash collection from the Dashboard does not request a dashboard refresh after submission, so the saved item may not appear until a later live event or reload.
+
 ## Repair plan
 
 ### 1. Create a persistent communication audit
@@ -64,7 +71,12 @@ The hosted backend itself is healthy. The audit found these application-level co
 - Display actionable errors and retry controls where data cannot load.
 - Prevent success messages when any required write fails.
 
-### 7. Verify role-by-role
+### 7. Connect or clearly label incomplete sections
+- Replace the Ledger sample rows and totals with real posted ledger transactions, while preserving reversal entries and role restrictions.
+- Keep the SMS Delivery Log visibly marked unavailable until an SMS event source exists; do not present it as a working export.
+- Refresh relevant dashboard queries immediately after recording a cash collection.
+
+### 8. Verify role-by-role
 - Test admin, back-office, and field-officer access across clients, applications, loans, collections, reconciliation, reports, settings, and payment requests.
 - Verify create, approve, reject, disburse, repay, reverse, import, assign, upload, and refresh behavior.
 - Confirm live updates and browser refreshes show the same saved state.
