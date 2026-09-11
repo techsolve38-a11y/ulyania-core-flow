@@ -6,22 +6,37 @@ import { Inbox } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 const kes = (n: number) => `KES ${Number(n || 0).toLocaleString("en-KE")}`;
 
 export function PendingApprovals() {
-  const { data, refetch } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["dashboard", "pending-approvals"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("transactions")
-        .select("id, transaction_date, credit, payment_provider, clients:client_id(name, client_code)")
+        .select("id, transaction_date, credit, payment_provider, client_id")
         .eq("match_status", "pending_approval")
         .gt("credit", 0)
         .order("transaction_date", { ascending: false })
         .limit(5);
       if (error) throw error;
-      return (data || []) as any[];
+      const transactions = data || [];
+      const clientIds = Array.from(new Set(transactions.map((tx) => tx.client_id).filter(Boolean))) as string[];
+      if (clientIds.length === 0) return transactions.map((tx) => ({ ...tx, clients: null }));
+
+      const { data: clients, error: clientsError } = await supabase
+        .from("clients")
+        .select("id, name, client_code")
+        .in("id", clientIds);
+      if (clientsError) throw clientsError;
+
+      const clientsById = new Map((clients || []).map((client) => [client.id, client]));
+      return transactions.map((tx) => ({
+        ...tx,
+        clients: tx.client_id ? clientsById.get(tx.client_id) ?? null : null,
+      }));
     },
   });
 
@@ -40,7 +55,11 @@ export function PendingApprovals() {
         {data && data.length > 0 && <Badge variant="secondary">{data.length}</Badge>}
       </div>
 
-      {!data || data.length === 0 ? (
+      {isError ? (
+        <Card className="p-3 text-center">
+          <p className="text-sm text-destructive">Could not load waiting payments.</p>
+        </Card>
+      ) : !data || data.length === 0 ? (
         <p className="text-sm text-muted-foreground py-4 text-center">Nothing waiting right now.</p>
       ) : (
         <div className="space-y-3">
