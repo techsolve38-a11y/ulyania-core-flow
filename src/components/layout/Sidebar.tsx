@@ -12,6 +12,7 @@ import {
   Receipt,
   Inbox,
   HandCoins,
+  Smartphone,
   LogOut,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
