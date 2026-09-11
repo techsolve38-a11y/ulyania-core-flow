@@ -39,13 +39,16 @@ export default function ClientDetail() {
   const { data: loans } = useQuery({
     queryKey: ["client-loans", client?.id],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("loan_applications")
-        .select("*")
-        .eq("client_id", client!.id)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data;
+      const [loanRes, appRes] = await Promise.all([
+        supabase.from("loans").select("id, client_code, principal, status, created_at, loan_application_id").eq("client_id", client!.id),
+        supabase.from("loan_applications").select("id, client_code, principal, status, created_at, loan_type, disbursed_loan_id").eq("client_id", client!.id),
+      ]);
+      if (loanRes.error) throw loanRes.error;
+      if (appRes.error) throw appRes.error;
+      const appsByLoan = new Map((appRes.data || []).filter((app) => app.disbursed_loan_id).map((app) => [app.disbursed_loan_id, app]));
+      const live = (loanRes.data || []).map((loan) => ({ ...loan, loan_type: appsByLoan.get(loan.id)?.loan_type || "Loan", detail_id: loan.id }));
+      const pending = (appRes.data || []).filter((app) => !app.disbursed_loan_id).map((app) => ({ ...app, detail_id: app.id }));
+      return [...live, ...pending].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     },
     enabled: !!client?.id,
   });
@@ -114,9 +117,9 @@ export default function ClientDetail() {
     );
   }
 
-  const activeLoans = loans?.filter((l) => l.status === "active" || l.status === "approved").length || 0;
+  const activeLoans = loans?.filter((l) => l.status === "active" || l.status === "overdue").length || 0;
   const completedLoans = loans?.filter((l) => l.status === "closed").length || 0;
-  const totalBorrowed = loans?.reduce((sum, l) => sum + Number(l.principal), 0) || 0;
+  const totalBorrowed = loans?.filter((l) => ["active", "overdue", "closed", "reversed"].includes(l.status)).reduce((sum, l) => sum + Number(l.principal), 0) || 0;
 
   return (
     <div className="space-y-6">
@@ -190,8 +193,9 @@ export default function ClientDetail() {
               {loans && loans.length > 0 ? (
                 <div className="space-y-3">
                   {loans.map((loan) => (
-                    <div
+                    <Link
                       key={loan.id}
+                      to={`/loans/${loan.detail_id}`}
                       className="flex items-center justify-between p-4 rounded-lg bg-muted/50"
                     >
                       <div>
@@ -206,7 +210,7 @@ export default function ClientDetail() {
                         </p>
                       </div>
                       <LoanStatusBadge status={loan.status as any} />
-                    </div>
+                    </Link>
                   ))}
                 </div>
               ) : (

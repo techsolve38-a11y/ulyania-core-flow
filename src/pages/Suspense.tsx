@@ -44,48 +44,42 @@ export default function Suspense() {
   const { user: currentUser } = useCurrentUser();
   const canPostPayments = currentUser?.role === "admin" || currentUser?.role === "back_office";
 
-  const { data: transactions, isLoading, refetch } = useQuery({
+  const { data: transactions, isLoading, isError, refetch } = useQuery({
     queryKey: ["suspense", tab],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("transactions")
-        .select(`
-          id, transaction_date, description, credit, match_status, match_confidence,
-          match_reason, client_id, loan_id, created_by, allocation,
-          clients:client_id(name, client_code),
-          submitter:profiles!profiles_user_id_fkey(full_name)
-        `)
+        .select("id, transaction_date, description, credit, match_status, match_confidence, match_reason, client_id, loan_id, created_by, allocation")
         .eq("match_status", tab)
         .order("transaction_date", { ascending: false })
         .limit(200);
-      // Fallback: profile join may not be FK-resolvable; retry without it
-      if (error) {
-        const retry = await supabase
-          .from("transactions")
-          .select("id, transaction_date, description, credit, match_status, match_confidence, match_reason, client_id, loan_id, created_by, allocation, clients:client_id(name, client_code)")
-          .eq("match_status", tab)
-          .order("transaction_date", { ascending: false })
-          .limit(200);
-        if (retry.error) throw retry.error;
-        return (retry.data || []) as unknown as SuspenseTx[];
-      }
-      return (data || []) as unknown as SuspenseTx[];
+      if (error) throw error;
+      const rows = (data || []) as SuspenseTx[];
+      const clientIds = [...new Set(rows.map((row) => row.client_id).filter(Boolean))] as string[];
+      const creatorIds = [...new Set(rows.map((row) => row.created_by).filter(Boolean))] as string[];
+      const [clientsRes, profilesRes] = await Promise.all([
+        clientIds.length ? supabase.from("clients").select("id, name, client_code").in("id", clientIds) : Promise.resolve({ data: [], error: null }),
+        creatorIds.length ? supabase.from("profiles").select("user_id, full_name").in("user_id", creatorIds) : Promise.resolve({ data: [], error: null }),
+      ]);
+      if (clientsRes.error) throw clientsRes.error;
+      if (profilesRes.error) throw profilesRes.error;
+      const clients = new Map((clientsRes.data || []).map((client: any) => [client.id, client]));
+      const profiles = new Map((profilesRes.data || []).map((profile: any) => [profile.user_id, profile]));
+      return rows.map((row) => ({
+        ...row,
+        clients: row.client_id ? clients.get(row.client_id) || null : null,
+        submitter: row.created_by ? profiles.get(row.created_by) || null : null,
+      }));
     },
   });
 
   const handleReject = async () => {
     if (!rejectTarget) return;
-    const { data: { user } } = await supabase.auth.getUser();
-    const { error } = await supabase
-      .from("transactions")
-      .update({
-        match_status: "rejected",
-        rejection_reason: rejectReason || "No reason provided",
-        reviewed_at: new Date().toISOString(),
-        reviewed_by: user?.id ?? null,
-      })
-      .eq("id", rejectTarget.id);
-    if (error) { toast.error(error.message); return; }
+    if (rejectReason.trim().length < 3) { toast.error("Enter a rejection reason"); return; }
+    const { data, error } = await supabase.functions.invoke("tuma-approve-payment", {
+      body: { action: "reject", transaction_id: rejectTarget.id, rejection_reason: rejectReason.trim() },
+    });
+    if (error || (data as any)?.error) { toast.error((data as any)?.error || "Could not reject transaction"); return; }
     toast.success("Submission rejected");
     setRejectTarget(null);
     setRejectReason("");
@@ -122,6 +116,8 @@ export default function Suspense() {
             <div className="flex justify-center py-12">
               <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
             </div>
+          ) : isError ? (
+            <Card className="p-8 text-center text-destructive">Could not load transactions. Please try again.</Card>
           ) : !transactions || transactions.length === 0 ? (
             <Card className="p-8 text-center text-muted-foreground">
               No {tab === "auto_matched" ? "auto-matched" :

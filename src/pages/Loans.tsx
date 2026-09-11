@@ -33,12 +33,19 @@ export default function Loans() {
   const { data: loans = [], isLoading } = useQuery({
     queryKey: ["loans"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("loan_applications")
-        .select("*, clients(name)")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data.map((app) => ({
+      const [appsRes, loansRes] = await Promise.all([
+        supabase.from("loan_applications").select("*, clients(name)").in("status", ["applied", "approved", "rejected"]).order("created_at", { ascending: false }),
+        supabase.from("loans").select("*").order("created_at", { ascending: false }),
+      ]);
+      if (appsRes.error) throw appsRes.error;
+      if (loansRes.error) throw loansRes.error;
+      const clientIds = [...new Set((loansRes.data || []).map((loan) => loan.client_id))];
+      const { data: clients, error: clientsError } = clientIds.length
+        ? await supabase.from("clients").select("id, name").in("id", clientIds)
+        : { data: [], error: null };
+      if (clientsError) throw clientsError;
+      const clientsById = new Map((clients || []).map((client) => [client.id, client.name]));
+      const applications = (appsRes.data || []).map((app) => ({
         id: app.id,
         clientName: (app.clients as any)?.name || app.client_code,
         clientId: app.client_id,
@@ -50,6 +57,22 @@ export default function Loans() {
         paidAmount: 0,
         totalAmount: Number(app.total_due),
       }));
+      const liveLoans = (loansRes.data || []).map((loan) => {
+        const outstanding = Number(loan.outstanding_principal) + Number(loan.outstanding_interest) + Number(loan.outstanding_penalty);
+        return {
+          id: loan.id,
+          clientName: clientsById.get(loan.client_id) || loan.client_code,
+          clientId: loan.client_id,
+          type: "MSME" as const,
+          principal: Number(loan.principal),
+          interestRate: loan.principal ? Math.round((Number(loan.interest_amount) / Number(loan.principal)) * 100) : 0,
+          status: loan.status as any,
+          dueDate: loan.due_date ? new Date(loan.due_date).toLocaleDateString() : "TBD",
+          paidAmount: Math.max(0, Number(loan.total_due) - outstanding),
+          totalAmount: Number(loan.total_due),
+        };
+      });
+      return [...liveLoans, ...applications];
     },
   });
 

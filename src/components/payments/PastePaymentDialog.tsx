@@ -167,7 +167,7 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
         _transaction_date: parsed?.transaction_date || new Date().toISOString(),
         _description: description,
         _provider_transaction_id: parsed?.mpesa_code || null,
-        _provider_payload: { parsed, original_message: text.trim() },
+        _provider_payload: JSON.parse(JSON.stringify({ parsed, original_message: text.trim() })),
       });
       if (error) throw error;
 
