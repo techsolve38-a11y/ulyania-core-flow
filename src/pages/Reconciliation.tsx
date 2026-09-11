@@ -47,10 +47,10 @@ interface LoanOpt {
 }
 
 const STATUS_TABS = [
+  { key: "pending_approval", label: "Field collections" },
   { key: "all", label: "All pending" },
   { key: "matched", label: "Suggested match" },
   { key: "unmatched", label: "Unmatched" },
-  { key: "pending_approval", label: "Awaiting payment" },
 ] as const;
 
 const kes = (n: number) =>
