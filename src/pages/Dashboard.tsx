@@ -10,6 +10,7 @@ import { WeeklySchedule } from "@/components/dashboard/WeeklySchedule";
 import { supabase } from "@/integrations/supabase/client";
 import { RecordCashCollectionDialog } from "@/components/collections/RecordCashCollectionDialog";
 import { PastePaymentDialog } from "@/components/payments/PastePaymentDialog";
+import { PendingApprovals } from "@/components/dashboard/PendingApprovals";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 const fmtKES = (n: number) =>
