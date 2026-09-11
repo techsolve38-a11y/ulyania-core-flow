@@ -76,11 +76,14 @@ export default function Dashboard() {
         supabase.from("loan_applications").select("id", { count: "exact", head: true }).in("status", ["applied", "pending", "under_review"]),
         supabase.from("loan_applications").select("id", { count: "exact", head: true }).gte("created_at", todayStart.toISOString()),
         supabase.from("transactions").select("credit, transaction_date, match_status").gte("transaction_date", todayStart.toISOString()),
-        supabase.from("transactions").select("credit").gte("transaction_date", thirtyAgo.toISOString()).in("match_status", ["matched", "posted"]),
+        supabase.from("transactions").select("credit").gte("transaction_date", thirtyAgo.toISOString()).eq("match_status", "posted").gt("credit", 0),
         supabase.from("loans").select("principal").gte("disbursed_at", todayStart.toISOString()),
         supabase.from("loans").select("id", { count: "exact", head: true }).eq("status", "overdue").gte("updated_at", todayStart.toISOString()),
       ]);
 
+      for (const result of [loansRes, clientsRes, appsPendingRes, appsTodayRes, txTodayRes, txMonthRes, loansTodayRes, loansOverdueTodayRes]) {
+        if (result.error) throw result.error;
+      }
       const loans = loansRes.data ?? [];
       const activePortfolio = loans
         .filter(l => l.status === "active" || l.status === "overdue")
@@ -95,7 +98,7 @@ export default function Dashboard() {
       const collected30 = (txMonthRes.data ?? []).reduce((s, t: any) => s + Number(t.credit || 0), 0);
       const disbursedToday = (loansTodayRes.data ?? []).reduce((s, l: any) => s + Number(l.principal || 0), 0);
       const collectedToday = (txTodayRes.data ?? [])
-        .filter((t: any) => ["matched", "posted"].includes(t.match_status))
+        .filter((t: any) => t.match_status === "posted" && Number(t.credit || 0) > 0)
         .reduce((s, t: any) => s + Number(t.credit || 0), 0);
 
       return {
@@ -125,7 +128,7 @@ export default function Dashboard() {
           {canPostPayments && (
             <PastePaymentDialog onPosted={() => queryClient.invalidateQueries({ queryKey: ["dashboard"] })} />
           )}
-          <RecordCashCollectionDialog />
+          <RecordCashCollectionDialog onSubmitted={() => queryClient.invalidateQueries({ queryKey: ["dashboard"] })} />
         </div>
       </div>
 
@@ -155,7 +158,7 @@ export default function Dashboard() {
         <MetricCard
           title="Collected (30d)"
           value={metrics ? fmtKES(metrics.collected30) : "—"}
-          change="Matched payments in last 30 days"
+          change="Posted payments in last 30 days"
           changeType="positive"
           icon={TrendingUp}
           iconColor="text-success"

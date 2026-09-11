@@ -91,38 +91,14 @@ export function PostTransactionDialog({ transaction, open, onOpenChange, onPoste
 
     setSubmitting(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { error } = await supabase.rpc("post_existing_payment", {
+        _transaction_id: transaction.id,
+        _client_id: clientId,
+        _loan_id: loanId,
+      });
+      if (error) throw error;
 
-      const newPenalty = Math.max(0, Number(loan.outstanding_penalty) - allocation.penalty);
-      const newInterest = Math.max(0, Number(loan.outstanding_interest) - allocation.interest);
-      const newPrincipal = Math.max(0, Number(loan.outstanding_principal) - allocation.principal);
-      const closed = newPenalty + newInterest + newPrincipal < 0.01;
-
-      const { error: loanErr } = await supabase
-        .from("loans")
-        .update({
-          outstanding_penalty: newPenalty,
-          outstanding_interest: newInterest,
-          outstanding_principal: newPrincipal,
-          status: closed ? "closed" : loan.status,
-        })
-        .eq("id", loanId);
-      if (loanErr) throw loanErr;
-
-      const { error: txErr } = await supabase
-        .from("transactions")
-        .update({
-          client_id: clientId,
-          loan_id: loanId,
-          match_status: "posted",
-          allocation: { ...allocation, unallocated },
-          posted_at: new Date().toISOString(),
-          posted_by: user?.id ?? null,
-        })
-        .eq("id", transaction.id);
-      if (txErr) throw txErr;
-
-      toast.success(closed ? "Posted — loan fully repaid 🎉" : "Posted to loan");
+      toast.success("Payment posted to loan");
       onPosted();
     } catch (e: any) {
       toast.error(e.message || "Failed to post");

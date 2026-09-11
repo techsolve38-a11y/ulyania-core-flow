@@ -31,7 +31,7 @@ export async function getTumaToken(force = false): Promise<string> {
   const res = await fetch(`${TUMA_BASE_URL}/auth/token`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, api_key: apiKey, apiKey }),
+    body: JSON.stringify({ email, api_key: apiKey }),
   });
   const text = await res.text();
   if (!res.ok) throw new Error(`Tuma auth failed (${res.status}): ${text}`);

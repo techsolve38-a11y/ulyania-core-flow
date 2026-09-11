@@ -66,45 +66,18 @@ export function AddManualRepaymentDialog({ loan, open, onOpenChange, onPosted }:
 
     setSubmitting(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-
       const desc = `Manual repayment${code ? ` — ${code}` : ""}${note ? ` (${note})` : ""}`;
-
-      const { error: txErr } = await supabase.from("transactions").insert({
-        transaction_date: new Date(date).toISOString(),
-        description: desc,
-        credit: amt,
-        debit: 0,
-        running_balance: 0,
-        match_status: "posted",
-        match_confidence: 1,
-        match_reason: "Manual historical entry",
-        client_id: loan.client_id,
-        loan_id: loan.id,
-        allocation: { penalty: aPenalty, interest: aInterest, principal: aPrincipal, unallocated },
-        created_by: user?.id ?? null,
-        posted_at: new Date().toISOString(),
-        posted_by: user?.id ?? null,
+      const { error } = await supabase.rpc("record_manual_payment", {
+        _loan_id: loan.id,
+        _amount: amt,
+        _transaction_date: new Date(date).toISOString(),
+        _description: desc,
+        _provider_transaction_id: code.trim() || null,
+        _provider_payload: null,
       });
-      if (txErr) throw txErr;
+      if (error) throw error;
 
-      const newPenalty = Math.max(0, Number(loan.outstanding_penalty) - aPenalty);
-      const newInterest = Math.max(0, Number(loan.outstanding_interest) - aInterest);
-      const newPrincipal = Math.max(0, Number(loan.outstanding_principal) - aPrincipal);
-      const closed = newPenalty + newInterest + newPrincipal < 0.01;
-
-      const { error: loanErr } = await supabase
-        .from("loans")
-        .update({
-          outstanding_penalty: newPenalty,
-          outstanding_interest: newInterest,
-          outstanding_principal: newPrincipal,
-          status: closed ? "closed" : loan.status,
-        })
-        .eq("id", loan.id);
-      if (loanErr) throw loanErr;
-
-      toast.success(closed ? "Repayment recorded — loan fully repaid 🎉" : "Repayment recorded");
+      toast.success(amt >= outstanding - 0.01 ? "Repayment recorded — loan fully repaid" : "Repayment recorded");
       onPosted();
       onOpenChange(false);
     } catch (e: any) {

@@ -13,11 +13,13 @@ export function CollectionsOverview() {
       start.setDate(start.getDate() - 6);
 
       const [txRes, loansRes] = await Promise.all([
-        supabase.from("transactions").select("credit, transaction_date").gte("transaction_date", start.toISOString()),
+        supabase.from("transactions").select("credit, transaction_date").eq("match_status", "posted").gt("credit", 0).gte("transaction_date", start.toISOString()),
         supabase.from("loans").select("total_due, due_date").gte("due_date", start.toISOString()).lte("due_date", new Date().toISOString()),
       ]);
 
-      const buckets = Array.from({ length: 7 }, (_, i) => {
+       if (txRes.error) throw txRes.error;
+       if (loansRes.error) throw loansRes.error;
+       const buckets = Array.from({ length: 7 }, (_, i) => {
         const d = new Date(start); d.setDate(start.getDate() + i);
         return { day: DAY_LABELS[d.getDay()], date: d, expected: 0, collected: 0 };
       });
