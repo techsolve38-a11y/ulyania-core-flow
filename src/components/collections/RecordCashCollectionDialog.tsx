@@ -41,7 +41,8 @@ export function RecordCashCollectionDialog({ clientId: presetClient, trigger, on
 
   useEffect(() => {
     if (!open) return;
-    supabase.from("clients").select("id, name, client_code, phone").order("name").then(({ data }) => {
+    supabase.from("clients").select("id, name, client_code, phone").order("name").then(({ data, error }) => {
+      if (error) { toast.error("Could not load clients"); return; }
       setClients((data || []) as ClientOpt[]);
     });
   }, [open]);
@@ -53,7 +54,8 @@ export function RecordCashCollectionDialog({ clientId: presetClient, trigger, on
       .eq("client_id", clientId)
       .in("status", ["active", "overdue"])
       .order("created_at", { ascending: false })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) { toast.error("Could not load this client's loans"); setLoans([]); return; }
         const list = (data || []) as LoanOpt[];
         setLoans(list);
         if (list.length === 1) setLoanId(list[0].id);

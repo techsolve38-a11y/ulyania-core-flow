@@ -12,7 +12,7 @@ interface LoanCardProps {
     type: "MSME" | "Salary";
     principal: number;
     interestRate: number;
-    status: "applied" | "approved" | "pending" | "active" | "overdue" | "restructured" | "closed" | "written-off";
+    status: "applied" | "approved" | "rejected" | "pending" | "active" | "overdue" | "restructured" | "closed" | "written-off" | "reversed";
     dueDate: string;
     paidAmount: number;
     totalAmount: number;
@@ -20,7 +20,7 @@ interface LoanCardProps {
 }
 
 export function LoanCard({ loan }: LoanCardProps) {
-  const progress = (loan.paidAmount / loan.totalAmount) * 100;
+  const progress = loan.totalAmount > 0 ? (loan.paidAmount / loan.totalAmount) * 100 : 0;
   const { user } = useCurrentUser();
   const isAdmin = user?.role === "admin";
 

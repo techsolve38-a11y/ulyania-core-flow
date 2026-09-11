@@ -49,7 +49,8 @@ export function PostTransactionDialog({ transaction, open, onOpenChange, onPoste
 
   // Load clients (light list) for picker
   useEffect(() => {
-    supabase.from("clients").select("id, name, client_code").order("name").then(({ data }) => {
+    supabase.from("clients").select("id, name, client_code").order("name").then(({ data, error }) => {
+      if (error) { toast.error("Could not load clients"); return; }
       setClients((data || []) as ClientOpt[]);
     });
   }, []);
@@ -62,7 +63,8 @@ export function PostTransactionDialog({ transaction, open, onOpenChange, onPoste
       .eq("client_id", clientId)
       .in("status", ["active", "overdue"])
       .order("due_date", { ascending: true })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) { toast.error("Could not load this client's loans"); setLoans([]); return; }
         const list = (data || []) as LoanOpt[];
         setLoans(list);
         if (!loanId && list.length === 1) setLoanId(list[0].id);
@@ -91,38 +93,14 @@ export function PostTransactionDialog({ transaction, open, onOpenChange, onPoste
 
     setSubmitting(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { error } = await supabase.rpc("post_existing_payment", {
+        _transaction_id: transaction.id,
+        _client_id: clientId,
+        _loan_id: loanId,
+      });
+      if (error) throw error;
 
-      const newPenalty = Math.max(0, Number(loan.outstanding_penalty) - allocation.penalty);
-      const newInterest = Math.max(0, Number(loan.outstanding_interest) - allocation.interest);
-      const newPrincipal = Math.max(0, Number(loan.outstanding_principal) - allocation.principal);
-      const closed = newPenalty + newInterest + newPrincipal < 0.01;
-
-      const { error: loanErr } = await supabase
-        .from("loans")
-        .update({
-          outstanding_penalty: newPenalty,
-          outstanding_interest: newInterest,
-          outstanding_principal: newPrincipal,
-          status: closed ? "closed" : loan.status,
-        })
-        .eq("id", loanId);
-      if (loanErr) throw loanErr;
-
-      const { error: txErr } = await supabase
-        .from("transactions")
-        .update({
-          client_id: clientId,
-          loan_id: loanId,
-          match_status: "posted",
-          allocation: { ...allocation, unallocated },
-          posted_at: new Date().toISOString(),
-          posted_by: user?.id ?? null,
-        })
-        .eq("id", transaction.id);
-      if (txErr) throw txErr;
-
-      toast.success(closed ? "Posted — loan fully repaid 🎉" : "Posted to loan");
+      toast.success("Payment posted to loan");
       onPosted();
     } catch (e: any) {
       toast.error(e.message || "Failed to post");
@@ -169,18 +147,15 @@ export function PostTransactionDialog({ transaction, open, onOpenChange, onPoste
           <div className="grid grid-cols-3 gap-2">
             <div>
               <Label className="text-xs">Penalty</Label>
-              <Input type="number" value={allocation.penalty}
-                onChange={(e) => setAllocation((a) => ({ ...a, penalty: Number(e.target.value) || 0 }))} />
+              <Input type="number" value={allocation.penalty} readOnly />
             </div>
             <div>
               <Label className="text-xs">Interest</Label>
-              <Input type="number" value={allocation.interest}
-                onChange={(e) => setAllocation((a) => ({ ...a, interest: Number(e.target.value) || 0 }))} />
+              <Input type="number" value={allocation.interest} readOnly />
             </div>
             <div>
               <Label className="text-xs">Principal</Label>
-              <Input type="number" value={allocation.principal}
-                onChange={(e) => setAllocation((a) => ({ ...a, principal: Number(e.target.value) || 0 }))} />
+              <Input type="number" value={allocation.principal} readOnly />
             </div>
           </div>
 

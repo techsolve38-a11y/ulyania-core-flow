@@ -71,55 +71,16 @@ export function DisburseLoanDialog({ application, open, onOpenChange, onDisburse
     }
     setSubmitting(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-
-      const { data: loan, error: loanErr } = await supabase
-        .from("loans")
-        .insert({
-          client_id: application.client_id,
-          client_code: application.client_code,
-          loan_application_id: application.id,
-          principal: application.principal,
-          interest_amount: application.interest_amount,
-          processing_fee: application.processing_fee,
-          total_due: application.total_due,
-          outstanding_principal: application.principal,
-          outstanding_interest: application.interest_amount,
-          outstanding_penalty: 0,
-          disbursed_at: new Date(disbursedAt).toISOString(),
-          due_date: new Date(dueDate).toISOString(),
-          status: "active",
-          duplicate_override_reason: hasOutstanding && overrideValid ? overrideReason.trim() : null,
-        })
-        .select()
-        .single();
-      if (loanErr) throw loanErr;
-
-      const { error: appErr } = await supabase
-        .from("loan_applications")
-        .update({ status: "active", disbursed_loan_id: loan.id })
-        .eq("id", application.id);
-      if (appErr) throw appErr;
-
-      // Mirror disbursement to ledger so it shows up in transaction history
-      await supabase.from("transactions").insert({
-        transaction_date: new Date(disbursedAt).toISOString(),
-        description: `Disbursement to ${application.client_code} — KES ${application.principal.toLocaleString()}`,
-        debit: application.principal,
-        credit: 0,
-        running_balance: 0,
-        match_status: "posted",
-        match_confidence: 1,
-        match_reason: "Loan disbursement",
-        client_id: application.client_id,
-        loan_id: loan.id,
-        created_by: user?.id ?? null,
-        posted_at: new Date().toISOString(),
-        posted_by: user?.id ?? null,
+      const { data: loanId, error } = await supabase.rpc("disburse_approved_loan", {
+        _application_id: application.id,
+        _disbursed_at: new Date(disbursedAt).toISOString(),
+        _due_date: new Date(dueDate).toISOString(),
+        _override_reason: hasOutstanding && overrideValid ? overrideReason.trim() : null,
       });
+      if (error) throw error;
 
       toast.success("Loan disbursed");
-      onDisbursed(loan.id);
+      onDisbursed(loanId);
     } catch (e: any) {
       toast.error(e.message || "Failed to disburse");
     } finally {

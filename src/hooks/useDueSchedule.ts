@@ -55,10 +55,14 @@ export function useDueSchedule() {
         supabase
           .from("transactions")
           .select("credit, transaction_date, match_status")
+          .eq("match_status", "posted")
           .gte("transaction_date", weekStart.toISOString())
           .lt("transaction_date", weekEnd.toISOString()),
       ]);
 
+      for (const result of [loansRes, clientsRes, appsRes, txRes]) {
+        if (result.error) throw result.error;
+      }
       const clientMap = new Map((clientsRes.data ?? []).map((c: any) => [c.id, c]));
       const appByLoan = new Map<string, any>();
       const appById = new Map<string, any>();
@@ -107,7 +111,6 @@ export function useDueSchedule() {
 
       const collectedByDay = new Map<number, number>();
       (txRes.data ?? []).forEach((t: any) => {
-        if (!["matched", "posted"].includes(t.match_status)) return;
         const k = dayKey(new Date(t.transaction_date));
         collectedByDay.set(k, (collectedByDay.get(k) ?? 0) + Number(t.credit || 0));
       });
