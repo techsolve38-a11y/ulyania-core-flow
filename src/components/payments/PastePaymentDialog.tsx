@@ -106,6 +106,16 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
     if (text.trim().length < 10) { toast.error("Paste a longer message"); return; }
     setParsing(true);
     try {
+      // Validate the saved session before invoking the protected function. A stale
+      // refresh token otherwise surfaces as the misleading "Failed to send" error.
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData.user) {
+        await supabase.auth.signOut({ scope: "local" });
+        toast.error("Your session has expired. Please sign in again.");
+        window.location.assign("/auth");
+        return;
+      }
+
       const { data, error } = await supabase.functions.invoke("parse-payment-sms", {
         body: { text: text.trim() },
       });
