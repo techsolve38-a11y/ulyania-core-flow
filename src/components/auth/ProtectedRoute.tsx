@@ -11,7 +11,19 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
       setSession(session);
     });
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!session) {
+        setSession(null);
+        return;
+      }
+
+      const { data, error } = await supabase.auth.getUser();
+      if (error || !data.user) {
+        await supabase.auth.signOut({ scope: "local" });
+        setSession(null);
+        return;
+      }
+
       setSession(session);
     });
 
