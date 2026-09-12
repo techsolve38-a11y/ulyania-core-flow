@@ -43,6 +43,18 @@ interface Props {
   onPosted?: () => void;
 }
 
+function getFunctionErrorMessage(status: number, body: unknown) {
+  const message = body && typeof body === "object" && "error" in body && typeof body.error === "string"
+    ? body.error
+    : null;
+
+  if (status === 401) return "Your session has expired. Please sign in again.";
+  if (status === 403) return "Only administrators and back-office users can parse payments.";
+  if (status === 402) return message || "AI credits are exhausted. Add credits and try again.";
+  if (status === 429) return message || "Too many requests. Please wait briefly and try again.";
+  return message || `Payment parsing failed (${status}). Please try again.`;
+}
+
 export function PastePaymentDialog({ trigger, onPosted }: Props) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -116,11 +128,53 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
         return;
       }
 
-      const { data, error } = await supabase.functions.invoke("parse-payment-sms", {
-        body: { text: text.trim() },
-      });
-      if (error) throw error;
-      const res = data as { parsed: Parsed; candidates: Candidate[] };
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (sessionError || !accessToken) {
+        await supabase.auth.signOut({ scope: "local" });
+        toast.error("Your session has expired. Please sign in again.");
+        window.location.assign("/auth");
+        return;
+      }
+
+      const functionUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/parse-payment-sms`;
+      let response: Response;
+      try {
+        response = await fetch(functionUrl, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ text: text.trim() }),
+        });
+      } catch {
+        throw new Error("The payment parser could not be reached. Check your connection and try again.");
+      }
+
+      let responseBody: unknown = null;
+      try {
+        responseBody = await response.json();
+      } catch {
+        responseBody = null;
+      }
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          await supabase.auth.signOut({ scope: "local" });
+          toast.error("Your session has expired. Please sign in again.");
+          window.location.assign("/auth");
+          return;
+        }
+        throw new Error(getFunctionErrorMessage(response.status, responseBody));
+      }
+
+      if (!responseBody || typeof responseBody !== "object" || !("parsed" in responseBody)) {
+        throw new Error("The payment parser returned an invalid response. Please try again.");
+      }
+
+      const res = responseBody as { parsed: Parsed; candidates?: Candidate[] };
       setParsed(res.parsed);
       setCandidates(res.candidates || []);
       setAmount(Number(res.parsed.amount || 0));
@@ -144,8 +198,8 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
       if (!res.parsed.amount) {
         toast.warning("Couldn't read an amount — please enter it manually");
       }
-    } catch (e: any) {
-      toast.error(e?.message || "Failed to parse message");
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Failed to parse message");
     } finally {
       setParsing(false);
     }
