@@ -131,3 +131,40 @@ export function computePortfolioRisk(loans: LoanBalanceLike[], ref: Date = new D
     aging,
   };
 }
+
+export interface WeeklyScheduleInfo {
+  disbursed_at?: string | null;
+  total_due?: number | string | null;
+  duration_weeks?: number | null;
+  loan_type?: string | null;
+}
+
+/**
+ * The date arrears should be aged from: the oldest unpaid weekly installment
+ * for weekly products, otherwise the loan's own due date.
+ */
+export function effectiveArrearsDueDate(
+  loan: LoanBalanceLike & WeeklyScheduleInfo,
+  app: WeeklyScheduleInfo | null | undefined,
+  now: Date = new Date(),
+): string | null {
+  let effective = loan.due_date ? new Date(loan.due_date) : null;
+  const weeks = Number(app?.duration_weeks ?? loan.duration_weeks ?? 0);
+  const isSalary = String(app?.loan_type ?? loan.loan_type ?? "").toLowerCase().includes("salary");
+
+  if (!isSalary && weeks > 0 && loan.disbursed_at) {
+    const totalDue = Number(loan.total_due || 0);
+    const installment = totalDue / weeks;
+    const paid = Math.max(0, totalDue - loanOutstanding(loan));
+    const covered = installment > 0 ? Math.floor(paid / installment + 1e-9) : 0;
+    if (covered < weeks) {
+      const next = new Date(loan.disbursed_at);
+      next.setDate(next.getDate() + (covered + 1) * 7);
+      if (next.getTime() < now.getTime() && (!effective || next.getTime() < effective.getTime())) {
+        effective = next;
+      }
+    }
+  }
+
+  return effective ? effective.toISOString() : (loan.due_date ?? null);
+}
