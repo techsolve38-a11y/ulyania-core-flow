@@ -4,11 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { ARREARS_LABELS, arrearsBucket, computePortfolioRisk, daysOverdue, loanOutstanding } from "@/lib/arrears";
 
 type ReportId =
   | "daily-collections"
   | "portfolio-status"
   | "par-report"
+  | "arrears-aging"
   | "officer-performance"
   | "penalty-report"
   | "sms-log";
@@ -16,7 +18,8 @@ type ReportId =
 const reports: { id: ReportId; name: string; description: string; icon: any; color: string }[] = [
   { id: "daily-collections", name: "Daily Collections Report", description: "Posted repayments grouped by day", icon: TrendingUp, color: "text-success" },
   { id: "portfolio-status", name: "Portfolio Status Report", description: "Active loans with outstanding balances", icon: BarChart3, color: "text-info" },
-  { id: "par-report", name: "PAR Analysis Report", description: "Portfolio at risk — overdue loans", icon: AlertTriangle, color: "text-warning" },
+  { id: "par-report", name: "PAR Analysis Report", description: "PAR 7, PAR 30 and PAR 90 of the outstanding portfolio", icon: AlertTriangle, color: "text-warning" },
+  { id: "arrears-aging", name: "Arrears Aging Report", description: "Loans by arrears category: below 7, 7–30, above 30, above 90 days", icon: AlertTriangle, color: "text-destructive" },
   { id: "officer-performance", name: "Officer Performance Report", description: "Loans created by each user", icon: Users, color: "text-primary" },
   { id: "penalty-report", name: "Penalties Report", description: "Outstanding penalty balances by loan", icon: FileText, color: "text-destructive" },
   { id: "sms-log", name: "SMS Delivery Log", description: "SMS history (coming soon)", icon: FileText, color: "text-muted-foreground" },
@@ -68,9 +71,42 @@ async function generate(id: ReportId): Promise<Record<string, any>[]> {
       return (data || []) as any[];
     }
     case "par-report": {
-      const { data, error } = await supabase.from("loans").select("*").in("status", ["overdue"]);
+      const { data, error } = await supabase
+        .from("loans")
+        .select("*")
+        .in("status", ["active", "overdue"]);
       if (error) throw error;
-      return (data || []) as any[];
+      const loans = (data || []).filter((l: any) => loanOutstanding(l) > 0);
+      const risk = computePortfolioRisk(loans);
+      const summary = [
+        { metric: "Portfolio outstanding", value: Math.round(risk.portfolio), percent: "" },
+        { metric: "PAR 7", value: Math.round(risk.par7Amount), percent: `${risk.par7.toFixed(2)}%` },
+        { metric: "PAR 30", value: Math.round(risk.par30Amount), percent: `${risk.par30.toFixed(2)}%` },
+        { metric: "PAR 90", value: Math.round(risk.par90Amount), percent: `${risk.par90.toFixed(2)}%` },
+      ];
+      return summary as any[];
+    }
+    case "arrears-aging": {
+      const { data, error } = await supabase
+        .from("loans")
+        .select("id, client_code, status, due_date, outstanding_principal, outstanding_interest, outstanding_penalty")
+        .in("status", ["active", "overdue"]);
+      if (error) throw error;
+      return (data || [])
+        .filter((l: any) => loanOutstanding(l) > 0)
+        .map((l: any) => {
+          const days = daysOverdue(l.due_date);
+          return {
+            loan_id: l.id,
+            client_code: l.client_code,
+            status: l.status,
+            due_date: l.due_date,
+            days_overdue: days,
+            arrears_category: days > 0 ? ARREARS_LABELS[arrearsBucket(days)] : "Not overdue",
+            outstanding: Math.round(loanOutstanding(l)),
+          };
+        })
+        .sort((a, b) => b.days_overdue - a.days_overdue) as any[];
     }
     case "officer-performance": {
       const { data, error } = await supabase
