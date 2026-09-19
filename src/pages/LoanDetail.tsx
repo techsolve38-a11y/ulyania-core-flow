@@ -336,11 +336,21 @@ export default function LoanDetail() {
   const weeks = loan.duration_weeks ?? 4;
   const installment = weeks > 0 ? loan.total_due / weeks : loan.total_due;
   const scheduleStart = loan.disbursed_at ? new Date(loan.disbursed_at) : new Date();
+  let paidPool = paid;
   const schedule = Array.from({ length: weeks }, (_, i) => {
     const d = new Date(scheduleStart);
     d.setDate(d.getDate() + (i + 1) * 7);
-    return { week: i + 1, date: d, amount: installment };
+    const applied = Math.max(0, Math.min(paidPool, installment));
+    paidPool -= applied;
+    const remaining = Math.max(0, installment - applied);
+    const state = remaining <= 0.009 ? "paid" : applied > 0 ? "partial" : d.getTime() < Date.now() ? "missed" : "due";
+    return { week: i + 1, date: d, amount: installment, paid: applied, remaining, state };
   });
+
+  // Arrears aging for this loan
+  const overdueDays = daysOverdue(loan.due_date);
+  const inArrears = loan.source === "loan" && outstanding > 0 && overdueDays > 0;
+  const bucket = arrearsBucket(overdueDays);
 
   const handleApprove = async () => {
     if (!loan) return;
