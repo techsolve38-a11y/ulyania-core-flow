@@ -7,6 +7,8 @@ import { RecentActivity } from "@/components/dashboard/RecentActivity";
 import { CollectionsOverview } from "@/components/dashboard/CollectionsOverview";
 import { DueToday } from "@/components/dashboard/DueToday";
 import { WeeklySchedule } from "@/components/dashboard/WeeklySchedule";
+import { PortfolioRisk } from "@/components/dashboard/PortfolioRisk";
+import { usePortfolioRisk } from "@/hooks/usePortfolioRisk";
 import { supabase } from "@/integrations/supabase/client";
 import { RecordCashCollectionDialog } from "@/components/collections/RecordCashCollectionDialog";
 import { PastePaymentDialog } from "@/components/payments/PastePaymentDialog";
@@ -23,6 +25,7 @@ export default function Dashboard() {
   const queryClient = useQueryClient();
   const { user: currentUser } = useCurrentUser();
   const canPostPayments = currentUser?.role === "admin" || currentUser?.role === "back_office";
+  const { data: risk } = usePortfolioRisk();
 
   useEffect(() => {
     const loadUser = async () => {
@@ -149,9 +152,9 @@ export default function Dashboard() {
         />
         <MetricCard
           title="PAR > 30 Days"
-          value={metrics ? `${metrics.par30Pct.toFixed(1)}%` : "—"}
-          change="Share of portfolio over 30 days overdue"
-          changeType={metrics && metrics.par30Pct > 10 ? "negative" : "positive"}
+          value={risk ? `${risk.par30.toFixed(1)}%` : "—"}
+          change={risk ? `PAR 7: ${risk.par7.toFixed(1)}% • PAR 90: ${risk.par90.toFixed(1)}%` : "Share of portfolio over 30 days overdue"}
+          changeType={risk && risk.par30 > 10 ? "negative" : "positive"}
           icon={AlertTriangle}
           iconColor="text-warning"
         />
@@ -165,9 +168,10 @@ export default function Dashboard() {
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <DueToday />
         <WeeklySchedule />
+        <PortfolioRisk />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
