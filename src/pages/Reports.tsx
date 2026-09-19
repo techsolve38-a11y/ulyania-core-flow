@@ -46,6 +46,31 @@ function download(filename: string, csv: string) {
   URL.revokeObjectURL(url);
 }
 
+/** Active/overdue loans with an outstanding balance, aged by missed weekly installment. */
+async function agedLoans() {
+  const [loansRes, appsRes] = await Promise.all([
+    supabase.from("loans").select("*").in("status", ["active", "overdue"]),
+    supabase.from("loan_applications").select("id, disbursed_loan_id, duration_weeks, loan_type"),
+  ]);
+  if (loansRes.error) throw loansRes.error;
+  if (appsRes.error) throw appsRes.error;
+
+  const appByLoan = new Map<string, any>();
+  const appById = new Map<string, any>();
+  (appsRes.data || []).forEach((a: any) => {
+    if (a.disbursed_loan_id) appByLoan.set(a.disbursed_loan_id, a);
+    appById.set(a.id, a);
+  });
+  const now = new Date();
+
+  return (loansRes.data || [])
+    .filter((l: any) => loanOutstanding(l) > 0)
+    .map((l: any) => {
+      const app = appByLoan.get(l.id) ?? (l.loan_application_id ? appById.get(l.loan_application_id) : null);
+      return { ...l, due_date: effectiveArrearsDueDate(l, app, now) };
+    });
+}
+
 async function generate(id: ReportId): Promise<Record<string, any>[]> {
   switch (id) {
     case "daily-collections": {
