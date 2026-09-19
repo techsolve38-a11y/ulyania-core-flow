@@ -71,36 +71,29 @@ async function generate(id: ReportId): Promise<Record<string, any>[]> {
       return (data || []) as any[];
     }
     case "par-report": {
-      const { data, error } = await supabase
-        .from("loans")
-        .select("*")
-        .in("status", ["active", "overdue"]);
-      if (error) throw error;
-      const loans = (data || []).filter((l: any) => loanOutstanding(l) > 0);
+      const loans = await agedLoans();
       const risk = computePortfolioRisk(loans);
-      const summary = [
+      return [
         { metric: "Portfolio outstanding", value: Math.round(risk.portfolio), percent: "" },
         { metric: "PAR 7", value: Math.round(risk.par7Amount), percent: `${risk.par7.toFixed(2)}%` },
         { metric: "PAR 30", value: Math.round(risk.par30Amount), percent: `${risk.par30.toFixed(2)}%` },
         { metric: "PAR 90", value: Math.round(risk.par90Amount), percent: `${risk.par90.toFixed(2)}%` },
-      ];
-      return summary as any[];
+        { metric: "Below 7 days", value: Math.round(risk.aging.under7.amount), percent: `${risk.aging.under7.count} loans` },
+        { metric: "7–30 days", value: Math.round(risk.aging.d7to30.amount), percent: `${risk.aging.d7to30.count} loans` },
+        { metric: "Above 30 days", value: Math.round(risk.aging.over30.amount), percent: `${risk.aging.over30.count} loans` },
+        { metric: "Above 90 days", value: Math.round(risk.aging.over90.amount), percent: `${risk.aging.over90.count} loans` },
+      ] as any[];
     }
     case "arrears-aging": {
-      const { data, error } = await supabase
-        .from("loans")
-        .select("id, client_code, status, due_date, outstanding_principal, outstanding_interest, outstanding_penalty")
-        .in("status", ["active", "overdue"]);
-      if (error) throw error;
-      return (data || [])
-        .filter((l: any) => loanOutstanding(l) > 0)
+      const loans = await agedLoans();
+      return loans
         .map((l: any) => {
           const days = daysOverdue(l.due_date);
           return {
             loan_id: l.id,
             client_code: l.client_code,
             status: l.status,
-            due_date: l.due_date,
+            arrears_due_date: l.due_date,
             days_overdue: days,
             arrears_category: days > 0 ? ARREARS_LABELS[arrearsBucket(days)] : "Not overdue",
             outstanding: Math.round(loanOutstanding(l)),
