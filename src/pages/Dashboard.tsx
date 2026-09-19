@@ -25,6 +25,7 @@ export default function Dashboard() {
   const queryClient = useQueryClient();
   const { user: currentUser } = useCurrentUser();
   const canPostPayments = currentUser?.role === "admin" || currentUser?.role === "back_office";
+  const { data: risk } = usePortfolioRisk();
 
   useEffect(() => {
     const loadUser = async () => {
@@ -151,9 +152,9 @@ export default function Dashboard() {
         />
         <MetricCard
           title="PAR > 30 Days"
-          value={metrics ? `${metrics.par30Pct.toFixed(1)}%` : "—"}
-          change="Share of portfolio over 30 days overdue"
-          changeType={metrics && metrics.par30Pct > 10 ? "negative" : "positive"}
+          value={risk ? `${risk.par30.toFixed(1)}%` : "—"}
+          change={risk ? `PAR 7: ${risk.par7.toFixed(1)}% • PAR 90: ${risk.par90.toFixed(1)}%` : "Share of portfolio over 30 days overdue"}
+          changeType={risk && risk.par30 > 10 ? "negative" : "positive"}
           icon={AlertTriangle}
           iconColor="text-warning"
         />
