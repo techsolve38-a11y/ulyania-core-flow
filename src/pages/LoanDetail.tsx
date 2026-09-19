@@ -37,6 +37,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { arrearsBucket, arrearsBucketClass, ARREARS_LABELS, daysOverdue } from "@/lib/arrears";
+import { cn } from "@/lib/utils";
 
 interface LoanView {
   id: string;
