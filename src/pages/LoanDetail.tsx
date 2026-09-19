@@ -405,6 +405,11 @@ export default function LoanDetail() {
                 </span>
               )}
               <LoanStatusBadge status={loan.status as any} />
+              {inArrears && (
+                <span className={cn("text-xs px-2 py-0.5 rounded border", arrearsBucketClass(bucket))}>
+                  {ARREARS_LABELS[bucket]} • {overdueDays}d late
+                </span>
+              )}
             </div>
             <p className="text-muted-foreground mt-1">
               {loan.disbursed_at
@@ -529,6 +534,9 @@ export default function LoanDetail() {
                       <th className="text-left px-3 py-2 font-medium">#</th>
                       <th className="text-left px-3 py-2 font-medium">Due Date</th>
                       <th className="text-right px-3 py-2 font-medium">Installment</th>
+                      <th className="text-right px-3 py-2 font-medium">Paid</th>
+                      <th className="text-right px-3 py-2 font-medium">Remaining</th>
+                      <th className="text-right px-3 py-2 font-medium">Status</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -539,11 +547,39 @@ export default function LoanDetail() {
                         <td className="px-3 py-2 text-right font-medium">
                           KES {Math.round(row.amount).toLocaleString()}
                         </td>
+                        <td className="px-3 py-2 text-right text-success">
+                          KES {Math.round(row.paid).toLocaleString()}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          KES {Math.round(row.remaining).toLocaleString()}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <span
+                            className={cn(
+                              "text-xs px-2 py-0.5 rounded border",
+                              row.state === "paid" && "bg-success/10 text-success border-success/30",
+                              row.state === "partial" && "bg-warning/10 text-warning border-warning/30",
+                              row.state === "missed" && "bg-destructive/10 text-destructive border-destructive/30",
+                              row.state === "due" && "bg-muted text-muted-foreground border-border",
+                            )}
+                          >
+                            {row.state === "paid"
+                              ? "Paid"
+                              : row.state === "partial"
+                                ? "Part paid"
+                                : row.state === "missed"
+                                  ? "Missed"
+                                  : "Upcoming"}
+                          </span>
+                        </td>
                       </tr>
                     ))}
                     <tr className="border-t border-border bg-muted/30 font-semibold">
                       <td className="px-3 py-2" colSpan={2}>Total</td>
                       <td className="px-3 py-2 text-right">KES {loan.total_due.toLocaleString()}</td>
+                      <td className="px-3 py-2 text-right text-success">KES {Math.round(paid).toLocaleString()}</td>
+                      <td className="px-3 py-2 text-right">KES {Math.round(outstanding).toLocaleString()}</td>
+                      <td />
                     </tr>
                   </tbody>
                 </table>
