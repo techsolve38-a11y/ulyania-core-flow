@@ -83,10 +83,14 @@ export function PendingApprovals() {
                 <p className="text-sm font-medium truncate">
                   {tx.clients?.name || "Unknown client"}
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-muted-foreground truncate">
                   {format(new Date(tx.transaction_date), "dd MMM, HH:mm")} ·{" "}
                   {tx.payment_provider === "tuma" ? "M-Pesa request" : "Cash collection"}
                 </p>
+                <p className="text-xs text-muted-foreground truncate">
+                  Submitted by <span className="font-medium text-foreground">{tx.officerName || "staff"}</span>
+                </p>
+
               </div>
               <span className="text-sm font-semibold shrink-0">{kes(Number(tx.credit || 0))}</span>
             </div>
