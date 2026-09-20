@@ -127,13 +127,20 @@ export interface PortfolioRisk {
   par30Amount: number;
   par90Amount: number;
   aging: Record<ArrearsBucket, { count: number; amount: number }>;
+  /** Total missed repayments + penalties across the portfolio. */
+  arrearsTotal: number;
 }
 
 /**
  * PAR N = outstanding balance of loans more than N days past due,
  * as a share of the total outstanding portfolio.
+ * Aging bucket amounts show money actually in arrears (missed repayments +
+ * penalties), read from `arrears_amount` when the caller supplies it.
  */
-export function computePortfolioRisk(loans: LoanBalanceLike[], ref: Date = new Date()): PortfolioRisk {
+export function computePortfolioRisk(
+  loans: (LoanBalanceLike & { arrears_amount?: number })[],
+  ref: Date = new Date(),
+): PortfolioRisk {
   const aging: PortfolioRisk["aging"] = {
     current: { count: 0, amount: 0 },
     under7: { count: 0, amount: 0 },
