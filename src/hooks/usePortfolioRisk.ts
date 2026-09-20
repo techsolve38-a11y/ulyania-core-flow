@@ -63,7 +63,11 @@ export function usePortfolioRisk() {
       const now = new Date();
       const aged = (loansRes.data ?? []).map((l: any) => {
         const app = appByLoan.get(l.id) ?? (l.loan_application_id ? appById.get(l.loan_application_id) : null);
-        return { ...l, due_date: effectiveArrearsDueDate(l, app, now) };
+        return {
+          ...l,
+          due_date: effectiveArrearsDueDate(l, app, now),
+          arrears_amount: arrearsAmount(l, app, now),
+        };
       });
 
       const risk = computePortfolioRisk(aged, now);
@@ -78,6 +82,8 @@ export function usePortfolioRisk() {
             clientName: client?.name ?? "Unknown client",
             clientCode: l.client_code ?? client?.client_code ?? "",
             days,
+            arrears: Number(l.arrears_amount || 0),
+            penalty: Number(l.outstanding_penalty || 0),
             outstanding: loanOutstanding(l),
             bucket: arrearsBucket(days),
           };
