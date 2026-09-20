@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { ARREARS_LABELS, arrearsBucket, computePortfolioRisk, daysOverdue, effectiveArrearsDueDate, loanOutstanding } from "@/lib/arrears";
+import { ARREARS_LABELS, arrearsAmount, arrearsBucket, computePortfolioRisk, daysOverdue, effectiveArrearsDueDate, loanOutstanding } from "@/lib/arrears";
 
 type ReportId =
   | "daily-collections"
