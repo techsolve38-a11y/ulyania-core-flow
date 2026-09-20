@@ -16,7 +16,7 @@ export function PendingApprovals() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("transactions")
-        .select("id, transaction_date, credit, payment_provider, client_id")
+        .select("id, transaction_date, credit, payment_provider, client_id, created_by")
         .eq("match_status", "pending_approval")
         .gt("credit", 0)
         .order("transaction_date", { ascending: false })
@@ -24,21 +24,35 @@ export function PendingApprovals() {
       if (error) throw error;
       const transactions = data || [];
       const clientIds = Array.from(new Set(transactions.map((tx) => tx.client_id).filter(Boolean))) as string[];
-      if (clientIds.length === 0) return transactions.map((tx) => ({ ...tx, clients: null }));
+      const officerIds = Array.from(new Set(transactions.map((tx) => tx.created_by).filter(Boolean))) as string[];
 
-      const { data: clients, error: clientsError } = await supabase
-        .from("clients")
-        .select("id, name, client_code")
-        .in("id", clientIds);
-      if (clientsError) throw clientsError;
+      const clientsById = new Map<string, { id: string; name: string; client_code: string }>();
+      if (clientIds.length > 0) {
+        const { data: clients, error: clientsError } = await supabase
+          .from("clients")
+          .select("id, name, client_code")
+          .in("id", clientIds);
+        if (clientsError) throw clientsError;
+        (clients || []).forEach((client) => clientsById.set(client.id, client));
+      }
 
-      const clientsById = new Map((clients || []).map((client) => [client.id, client]));
+      const officersById = new Map<string, string>();
+      if (officerIds.length > 0) {
+        const { data: profiles } = await supabase
+          .from("profiles")
+          .select("user_id, full_name")
+          .in("user_id", officerIds);
+        (profiles || []).forEach((p) => { if (p.full_name) officersById.set(p.user_id, p.full_name); });
+      }
+
       return transactions.map((tx) => ({
         ...tx,
         clients: tx.client_id ? clientsById.get(tx.client_id) ?? null : null,
+        officerName: tx.created_by ? officersById.get(tx.created_by) ?? null : null,
       }));
     },
   });
+
 
   useEffect(() => {
     const channel = supabase
@@ -69,10 +83,14 @@ export function PendingApprovals() {
                 <p className="text-sm font-medium truncate">
                   {tx.clients?.name || "Unknown client"}
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-muted-foreground truncate">
                   {format(new Date(tx.transaction_date), "dd MMM, HH:mm")} ·{" "}
                   {tx.payment_provider === "tuma" ? "M-Pesa request" : "Cash collection"}
                 </p>
+                <p className="text-xs text-muted-foreground truncate">
+                  Submitted by <span className="font-medium text-foreground">{tx.officerName || "staff"}</span>
+                </p>
+
               </div>
               <span className="text-sm font-semibold shrink-0">{kes(Number(tx.credit || 0))}</span>
             </div>
