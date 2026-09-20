@@ -153,6 +153,7 @@ export function computePortfolioRisk(
   let par7Amount = 0;
   let par30Amount = 0;
   let par90Amount = 0;
+  let arrearsTotal = 0;
 
   loans.forEach((l) => {
     const status = String(l.status ?? "");
@@ -163,8 +164,10 @@ export function computePortfolioRisk(
     portfolio += outstanding;
     const days = daysOverdue(l.due_date, ref);
     const bucket = arrearsBucket(days);
+    const inArrears = l.arrears_amount !== undefined ? Number(l.arrears_amount) : outstanding;
     aging[bucket].count += 1;
-    aging[bucket].amount += outstanding;
+    aging[bucket].amount += inArrears;
+    if (bucket !== "current") arrearsTotal += inArrears;
 
     if (days > 7) par7Amount += outstanding;
     if (days > 30) par30Amount += outstanding;
@@ -182,6 +185,7 @@ export function computePortfolioRisk(
     par30: pct(par30Amount),
     par90: pct(par90Amount),
     aging,
+    arrearsTotal,
   };
 }
 
