@@ -100,12 +100,24 @@ export function useDueSchedule() {
           return;
         }
 
-        const installment = Number(l.total_due || 0) / weeks;
+        // Only schedule weeks the client has NOT yet fully repaid: payments are
+        // applied to the earliest installments first, so skip covered weeks and
+        // show the remaining part of a partly-paid week.
+        const penalty = Number(l.outstanding_penalty || 0);
+        const baseDue = Math.max(0, Number(l.total_due || 0) - penalty);
+        const installment = baseDue / weeks;
+        const baseOutstanding =
+          Number(l.outstanding_principal || 0) + Number(l.outstanding_interest || 0);
+        let paidPool = Math.max(0, baseDue - baseOutstanding);
         const start = new Date(l.disbursed_at);
         for (let i = 1; i <= weeks; i++) {
+          const applied = Math.min(paidPool, installment);
+          paidPool -= applied;
+          const remaining = installment - applied;
+          if (remaining <= 0.009) continue; // week already fully repaid
           const d = new Date(start);
           d.setDate(d.getDate() + i * 7);
-          entries.push({ ...base, amount: installment, date: d });
+          entries.push({ ...base, amount: remaining, date: d });
         }
       });
 

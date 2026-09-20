@@ -60,7 +60,9 @@ export function PortfolioRisk() {
             ))}
           </div>
 
-          <p className="text-xs font-medium text-muted-foreground mb-2">Arrears aging — tap a row to see who</p>
+          <p className="text-xs font-medium text-muted-foreground mb-2">
+            Arrears aging — missed repayments + penalties. Tap a row to see who
+          </p>
           <div className="space-y-1.5">
             {ARREARS_BUCKETS.map((b) => {
               const row = data?.aging[b] ?? { count: 0, amount: 0 };
@@ -100,7 +102,7 @@ export function PortfolioRisk() {
             <DialogTitle>{selected ? ARREARS_LABELS[selected] : ""} arrears</DialogTitle>
             <DialogDescription>
               {selectedLoans.length} {selectedLoans.length === 1 ? "loan" : "loans"} in this category —{" "}
-              {fmt(selectedLoans.reduce((s, l) => s + l.outstanding, 0))} outstanding
+              {fmt(selectedLoans.reduce((s, l) => s + l.arrears, 0))} in arrears (missed repayments + penalties)
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
@@ -116,8 +118,12 @@ export function PortfolioRisk() {
                     <p className="text-xs text-muted-foreground">{l.clientCode}</p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="font-semibold text-destructive">{fmt(l.outstanding)}</p>
-                    <p className="text-xs text-muted-foreground">{overdueLabel(l.days)} late</p>
+                    <p className="font-semibold text-destructive">{fmt(l.arrears)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {overdueLabel(l.days)} late
+                      {l.penalty > 0 && ` • incl. ${fmt(l.penalty)} penalty`}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{fmt(l.outstanding)} total balance</p>
                   </div>
                 </div>
               </Link>

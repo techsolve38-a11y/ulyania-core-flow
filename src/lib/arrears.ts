@@ -72,6 +72,52 @@ export function loanOutstanding(loan: LoanBalanceLike): number {
   );
 }
 
+export interface ArrearsLoanLike extends LoanBalanceLike {
+  total_due?: number | string | null;
+  disbursed_at?: string | null;
+  duration_weeks?: number | null;
+  loan_type?: string | null;
+}
+
+/**
+ * Money actually in arrears: the weekly repayments that should have been paid
+ * by today but haven't, plus any outstanding penalties. NOT the full balance.
+ */
+export function arrearsAmount(
+  loan: ArrearsLoanLike,
+  app?: WeeklyScheduleInfo | null,
+  ref: Date = new Date(),
+): number {
+  const penalty = Number(loan.outstanding_penalty || 0);
+  const baseOutstanding = Number(loan.outstanding_principal || 0) + Number(loan.outstanding_interest || 0);
+  if (baseOutstanding <= 0) return Math.max(0, penalty);
+
+  const weeks = Number(app?.duration_weeks ?? loan.duration_weeks ?? 0);
+  const isSalary = String(app?.loan_type ?? loan.loan_type ?? "").toLowerCase().includes("salary");
+  const base = Math.max(0, Number(loan.total_due || 0) - penalty);
+
+  if (isSalary || weeks <= 0 || !loan.disbursed_at || base <= 0) {
+    // Single-due-date loans: everything unpaid is in arrears once the date passes.
+    return daysOverdue(loan.due_date, ref) > 0 ? baseOutstanding + penalty : penalty;
+  }
+
+  const installment = base / weeks;
+  const paidBase = Math.max(0, base - baseOutstanding);
+  const elapsed = Math.min(
+    weeks,
+    Math.floor((startOfDayMs(ref) - startOfDayMs(new Date(loan.disbursed_at))) / (7 * 86400000)),
+  );
+  const dueToDate = Math.max(0, elapsed) * installment;
+  const missed = Math.max(0, dueToDate - paidBase);
+  return missed + penalty;
+}
+
+function startOfDayMs(d: Date): number {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x.getTime();
+}
+
 export interface PortfolioRisk {
   portfolio: number;
   par7: number;
@@ -81,13 +127,20 @@ export interface PortfolioRisk {
   par30Amount: number;
   par90Amount: number;
   aging: Record<ArrearsBucket, { count: number; amount: number }>;
+  /** Total missed repayments + penalties across the portfolio. */
+  arrearsTotal: number;
 }
 
 /**
  * PAR N = outstanding balance of loans more than N days past due,
  * as a share of the total outstanding portfolio.
+ * Aging bucket amounts show money actually in arrears (missed repayments +
+ * penalties), read from `arrears_amount` when the caller supplies it.
  */
-export function computePortfolioRisk(loans: LoanBalanceLike[], ref: Date = new Date()): PortfolioRisk {
+export function computePortfolioRisk(
+  loans: (LoanBalanceLike & { arrears_amount?: number })[],
+  ref: Date = new Date(),
+): PortfolioRisk {
   const aging: PortfolioRisk["aging"] = {
     current: { count: 0, amount: 0 },
     under7: { count: 0, amount: 0 },
@@ -100,6 +153,7 @@ export function computePortfolioRisk(loans: LoanBalanceLike[], ref: Date = new D
   let par7Amount = 0;
   let par30Amount = 0;
   let par90Amount = 0;
+  let arrearsTotal = 0;
 
   loans.forEach((l) => {
     const status = String(l.status ?? "");
@@ -110,8 +164,10 @@ export function computePortfolioRisk(loans: LoanBalanceLike[], ref: Date = new D
     portfolio += outstanding;
     const days = daysOverdue(l.due_date, ref);
     const bucket = arrearsBucket(days);
+    const inArrears = l.arrears_amount !== undefined ? Number(l.arrears_amount) : outstanding;
     aging[bucket].count += 1;
-    aging[bucket].amount += outstanding;
+    aging[bucket].amount += inArrears;
+    if (bucket !== "current") arrearsTotal += inArrears;
 
     if (days > 7) par7Amount += outstanding;
     if (days > 30) par30Amount += outstanding;
@@ -129,6 +185,7 @@ export function computePortfolioRisk(loans: LoanBalanceLike[], ref: Date = new D
     par30: pct(par30Amount),
     par90: pct(par90Amount),
     aging,
+    arrearsTotal,
   };
 }
 
