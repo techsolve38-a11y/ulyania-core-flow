@@ -60,7 +60,9 @@ export function PortfolioRisk() {
             ))}
           </div>
 
-          <p className="text-xs font-medium text-muted-foreground mb-2">Arrears aging — tap a row to see who</p>
+          <p className="text-xs font-medium text-muted-foreground mb-2">
+            Arrears aging — missed repayments + penalties. Tap a row to see who
+          </p>
           <div className="space-y-1.5">
             {ARREARS_BUCKETS.map((b) => {
               const row = data?.aging[b] ?? { count: 0, amount: 0 };
