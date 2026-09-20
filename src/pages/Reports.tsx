@@ -67,7 +67,11 @@ async function agedLoans() {
     .filter((l: any) => loanOutstanding(l) > 0)
     .map((l: any) => {
       const app = appByLoan.get(l.id) ?? (l.loan_application_id ? appById.get(l.loan_application_id) : null);
-      return { ...l, due_date: effectiveArrearsDueDate(l, app, now) };
+      return {
+        ...l,
+        due_date: effectiveArrearsDueDate(l, app, now),
+        arrears_amount: arrearsAmount(l, app, now),
+      };
     });
 }
 
@@ -121,6 +125,9 @@ async function generate(id: ReportId): Promise<Record<string, any>[]> {
             arrears_due_date: l.due_date,
             days_overdue: days,
             arrears_category: days > 0 ? ARREARS_LABELS[arrearsBucket(days)] : "Not overdue",
+            missed_repayments: Math.round(Math.max(0, Number(l.arrears_amount || 0) - Number(l.outstanding_penalty || 0))),
+            penalties: Math.round(Number(l.outstanding_penalty || 0)),
+            arrears_amount: Math.round(Number(l.arrears_amount || 0)),
             outstanding: Math.round(loanOutstanding(l)),
           };
         })
