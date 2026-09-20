@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  arrearsAmount,
   arrearsBucket,
   computePortfolioRisk,
   daysOverdue,
@@ -15,6 +16,9 @@ export interface ArrearsLoanDetail {
   clientName: string;
   clientCode: string;
   days: number;
+  /** Missed repayments + penalties (the amount actually in arrears). */
+  arrears: number;
+  penalty: number;
   outstanding: number;
   bucket: ArrearsBucket;
 }
