@@ -72,6 +72,52 @@ export function loanOutstanding(loan: LoanBalanceLike): number {
   );
 }
 
+export interface ArrearsLoanLike extends LoanBalanceLike {
+  total_due?: number | string | null;
+  disbursed_at?: string | null;
+  duration_weeks?: number | null;
+  loan_type?: string | null;
+}
+
+/**
+ * Money actually in arrears: the weekly repayments that should have been paid
+ * by today but haven't, plus any outstanding penalties. NOT the full balance.
+ */
+export function arrearsAmount(
+  loan: ArrearsLoanLike,
+  app?: WeeklyScheduleInfo | null,
+  ref: Date = new Date(),
+): number {
+  const penalty = Number(loan.outstanding_penalty || 0);
+  const baseOutstanding = Number(loan.outstanding_principal || 0) + Number(loan.outstanding_interest || 0);
+  if (baseOutstanding <= 0) return Math.max(0, penalty);
+
+  const weeks = Number(app?.duration_weeks ?? loan.duration_weeks ?? 0);
+  const isSalary = String(app?.loan_type ?? loan.loan_type ?? "").toLowerCase().includes("salary");
+  const base = Math.max(0, Number(loan.total_due || 0) - penalty);
+
+  if (isSalary || weeks <= 0 || !loan.disbursed_at || base <= 0) {
+    // Single-due-date loans: everything unpaid is in arrears once the date passes.
+    return daysOverdue(loan.due_date, ref) > 0 ? baseOutstanding + penalty : penalty;
+  }
+
+  const installment = base / weeks;
+  const paidBase = Math.max(0, base - baseOutstanding);
+  const elapsed = Math.min(
+    weeks,
+    Math.floor((startOfDayMs(ref) - startOfDayMs(new Date(loan.disbursed_at))) / (7 * 86400000)),
+  );
+  const dueToDate = Math.max(0, elapsed) * installment;
+  const missed = Math.max(0, dueToDate - paidBase);
+  return missed + penalty;
+}
+
+function startOfDayMs(d: Date): number {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x.getTime();
+}
+
 export interface PortfolioRisk {
   portfolio: number;
   par7: number;
