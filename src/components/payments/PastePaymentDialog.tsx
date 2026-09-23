@@ -208,6 +208,20 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
   const totalAlloc = allocation.penalty + allocation.interest + allocation.principal;
   const unallocated = Math.max(0, amount - totalAlloc);
 
+  // AI returns transaction_date as a naive Nairobi clock time (no timezone).
+  // Without an offset the DB treats it as UTC, making today's payments look "future".
+  // Normalize to a true instant (assume Africa/Nairobi, UTC+3) and clamp small skews.
+  const normalizeTransactionDate = (raw: string | null | undefined): string => {
+    if (!raw) return new Date().toISOString();
+    let s = raw.trim();
+    if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(s)) s = `${s}+03:00`;
+    let d = new Date(s);
+    if (isNaN(d.getTime())) return new Date().toISOString();
+    const now = new Date();
+    if (d.getTime() > now.getTime()) d = now;
+    return d.toISOString();
+  };
+
   const handlePost = async () => {
     if (!clientId || !loanId) { toast.error("Select a client and loan"); return; }
     if (!amount || amount <= 0) { toast.error("Enter a payment amount"); return; }
@@ -230,7 +244,7 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
       const { error } = await supabase.rpc("record_manual_payment", {
         _loan_id: loanId,
         _amount: amount,
-        _transaction_date: parsed?.transaction_date || new Date().toISOString(),
+        _transaction_date: normalizeTransactionDate(parsed?.transaction_date),
         _description: description,
         _provider_transaction_id: parsed?.mpesa_code || null,
         _provider_payload: JSON.parse(JSON.stringify({ parsed, original_message: text.trim() })),
