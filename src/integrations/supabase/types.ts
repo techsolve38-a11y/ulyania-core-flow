@@ -35,6 +35,53 @@ export type Database = {
         }
         Relationships: []
       }
+      client_credits: {
+        Row: {
+          amount: number
+          applied_loan_id: string | null
+          client_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: string
+          reason: string | null
+          source_loan_id: string | null
+          source_transaction_id: string | null
+        }
+        Insert: {
+          amount: number
+          applied_loan_id?: string | null
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          reason?: string | null
+          source_loan_id?: string | null
+          source_transaction_id?: string | null
+        }
+        Update: {
+          amount?: number
+          applied_loan_id?: string | null
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          reason?: string | null
+          source_loan_id?: string | null
+          source_transaction_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_credits_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       clients: {
         Row: {
           assigned_officer_id: string | null
@@ -520,6 +567,15 @@ export type Database = {
           _override_reason?: string
         }
         Returns: string
+      }
+      handle_overpayment: {
+        Args: {
+          _client_id: string
+          _excess: number
+          _loan_id: string
+          _tx_id: string
+        }
+        Returns: Json
       }
       has_role: {
         Args: {
