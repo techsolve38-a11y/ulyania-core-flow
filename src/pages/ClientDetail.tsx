@@ -1,3 +1,4 @@
+import { useClientCredit } from "@/hooks/useClientCredit";
 import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -53,7 +54,7 @@ export default function ClientDetail() {
     enabled: !!client?.id,
   });
 
-  
+  const { credit: heldCredit, feePrepaid } = useClientCredit(client?.id);
 
   useEffect(() => {
     if (!canAssign) return;
@@ -137,6 +138,13 @@ export default function ClientDetail() {
               <ClientStatusBadge status={client.status as any} />
             </div>
             <p className="text-muted-foreground mt-1">{client.client_code}</p>
+            {(heldCredit > 0 || feePrepaid > 0) && (
+              <p className="text-sm mt-1">
+                {heldCredit > 0 && <>Credit held: <span className="font-medium">KES {heldCredit.toLocaleString()}</span></>}
+                {heldCredit > 0 && feePrepaid > 0 && " · "}
+                {feePrepaid > 0 && <>Next loan fee prepaid: KES {feePrepaid.toLocaleString()}</>}
+              </p>
+            )}
           </div>
         </div>
         <Button
