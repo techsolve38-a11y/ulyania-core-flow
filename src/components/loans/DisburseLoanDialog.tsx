@@ -57,6 +57,7 @@ export function DisburseLoanDialog({ application, open, onOpenChange, onDisburse
   const { loans: outstandingLoans, hasOutstanding, totalOutstanding } =
     useClientOutstandingLoans(open ? application.client_id : null);
   const duplicateWarning = outstandingWarningText(outstandingLoans, totalOutstanding);
+  const { credit: heldCredit, feePrepaid } = useClientCredit(open ? application.client_id : null);
   const overrideValid = overrideReason.trim().length >= 10;
   const blockedByDuplicate = hasOutstanding && !(isAdmin && overrideValid);
 
@@ -147,6 +148,13 @@ export function DisburseLoanDialog({ application, open, onOpenChange, onDisburse
                 )}
               </AlertDescription>
             </Alert>
+          )}
+
+          {(heldCredit > 0 || feePrepaid > 0) && (
+            <p className="text-sm rounded-md border p-2">
+              {feePrepaid > 0 && <>Processing fee of KES {feePrepaid.toLocaleString()} already paid from a previous overpayment. </>}
+              {heldCredit > 0 && <>KES {heldCredit.toLocaleString()} held credit will be applied to this loan.</>}
+            </p>
           )}
 
           <p className="text-xs text-muted-foreground">
