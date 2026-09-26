@@ -493,8 +493,9 @@ function ApprovalDialog({ tx, onClose, onDone }: { tx: ReconTx; onClose: () => v
                 </div>
               ))}
               {alloc.unallocated > 0 && (
-                <p className="text-destructive">
-                  Overpayment of {kes(alloc.unallocated)} will not be applied — it will be flagged for manual handling.
+                <p className="text-muted-foreground">
+                  Overpayment of {kes(alloc.unallocated)}: the loan closes, the next loan's processing fee is taken first,
+                  and any balance is held as credit for the client's next loan.
                 </p>
               )}
             </div>
