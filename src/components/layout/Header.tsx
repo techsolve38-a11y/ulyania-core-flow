@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useState } from "react";
+import { InstallAppButton } from "@/components/InstallAppButton";
 
 export function Header() {
   const navigate = useNavigate();
@@ -67,6 +68,7 @@ export function Header() {
               </div>
             </PopoverContent>
           </Popover>
+          <InstallAppButton compact />
           <Button variant="ghost" size="icon" onClick={handleLogout} title="Sign out">
             <LogOut className="w-5 h-5" />
           </Button>
