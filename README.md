@@ -109,12 +109,13 @@ public/
 The application is a standard Vite/React application and can be deployed to a suitable web hosting service that supports static frontend applications.
 
 The application is **not dependent on Lovable for development or deployment**.
+See [SELF_HOSTING.md](SELF_HOSTING.md) for moving the database, functions and website to your own Supabase and Vercel/Netlify accounts.
 
 ## Payment Processing
 
 The system contains payment-related functionality for processing and reconciling payment information.
 
-Payment AI functionality is currently retained as part of the existing system and can be replaced with another provider in the future if required.
+The payment-SMS parser (`supabase/functions/parse-payment-sms`) calls any OpenAI-compatible AI API. It uses Google Gemini by default; set the `AI_API_KEY` secret (and optionally `AI_API_URL` / `AI_MODEL`) in Supabase.
 
 ## License
 

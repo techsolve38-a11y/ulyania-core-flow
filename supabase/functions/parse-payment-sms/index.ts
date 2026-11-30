@@ -1,4 +1,5 @@
-// Parse a pasted payment notification (M-Pesa SMS, bank alert, etc.) using Lovable AI,
+// Parse a pasted payment notification (M-Pesa SMS, bank alert, etc.) using an OpenAI-compatible AI API
+// (Google Gemini by default; configure with AI_API_KEY / AI_API_URL / AI_MODEL secrets),
 // then match it to a client + active loan and return suggested allocation.
 // No DB writes — confirmation happens in the UI.
 
@@ -91,23 +92,28 @@ Deno.serve(async (req) => {
       });
     }
 
-    // --- Call Lovable AI ---
-    const lovableKey = Deno.env.get("LOVABLE_API_KEY");
-    if (!lovableKey) {
-      return new Response(JSON.stringify({ error: "LOVABLE_API_KEY not configured" }), {
+    // --- Call AI provider (any OpenAI-compatible chat completions API) ---
+    // Defaults to Google Gemini's OpenAI-compatible endpoint. To use another provider,
+    // set AI_API_URL and AI_MODEL (e.g. OpenAI: https://api.openai.com/v1/chat/completions, gpt-4o-mini).
+    const aiKey = Deno.env.get("AI_API_KEY");
+    const aiUrl = Deno.env.get("AI_API_URL") ??
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+    const aiModel = Deno.env.get("AI_MODEL") ?? "gemini-2.5-flash";
+    if (!aiKey) {
+      return new Response(JSON.stringify({ error: "AI_API_KEY not configured" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const aiRes = await fetch(aiUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Authorization": `Bearer ${lovableKey}`,
+        "Authorization": `Bearer ${aiKey}`,
       },
       body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
+        model: aiModel,
         messages: [
           { role: "system", content: PARSE_PROMPT },
           { role: "user", content: text },
@@ -123,7 +129,7 @@ Deno.serve(async (req) => {
       });
     }
     if (aiRes.status === 402) {
-      return new Response(JSON.stringify({ error: "AI credits exhausted. Add credits in workspace settings." }), {
+      return new Response(JSON.stringify({ error: "AI credits exhausted. Check billing with your AI provider." }), {
         status: 402,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
