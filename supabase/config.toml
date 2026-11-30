@@ -1,4 +1,4 @@
-project_id = "inrpmwuwrivoytvdyocx"
+project_id = "caqncpandyljpraokvfl"
 
 [functions.import-transactions]
 verify_jwt = false
