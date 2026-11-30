@@ -98,7 +98,7 @@ supabase functions deploy
 - `AI_API_KEY`: get a free key at https://aistudio.google.com/apikey.
   To use OpenAI instead, also set
   `AI_API_URL=https://api.openai.com/v1/chat/completions` and
-  `AI_MODEL=gpt-4o-mini`.
+  `AI_MODEL=gpt-4o-mini`. (The statement import always uses Gemini.)
 - The `TUMA_*` values are the ones from your Tuma account. Copy them from
   the old project's secrets, or get them again from Tuma.
 - `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are

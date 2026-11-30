@@ -115,7 +115,12 @@ See [SELF_HOSTING.md](SELF_HOSTING.md) for moving the database, functions and we
 
 The system contains payment-related functionality for processing and reconciling payment information.
 
-The payment-SMS parser (`supabase/functions/parse-payment-sms`) calls any OpenAI-compatible AI API. It uses Google Gemini by default; set the `AI_API_KEY` secret (and optionally `AI_API_URL` / `AI_MODEL`) in Supabase.
+Two features use Google Gemini, with the `AI_API_KEY` secret in Supabase:
+
+* **Paste payment SMS** (`supabase/functions/parse-payment-sms`): reads a pasted M-Pesa or bank message. It also works with any OpenAI-compatible API if you set `AI_API_URL` and `AI_MODEL`.
+* **AI statement import** (Import Data page, `supabase/functions/parse-statement`): reads M-Pesa or bank statements as PDF, photo or CSV in any layout. Staff review the rows before importing. Receipt codes already in the system are flagged and can't be imported twice, and rows that don't add up with the running balance are highlighted. Imported rows go through the normal matcher and still have to be posted from Reconciliation.
+
+When a Gemini model is busy, both features fall back to the other models listed in `supabase/functions/_shared/ai.ts`.
 
 ## License
 

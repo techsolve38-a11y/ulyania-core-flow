@@ -12,6 +12,7 @@ import {
   extractPhones,
   extractNameTokens,
 } from "../_shared/matcher.ts";
+import { callWithFallback, modelList, AI_BUSY_MESSAGE } from "../_shared/ai.ts";
 
 interface Parsed {
   amount: number | null;
@@ -98,7 +99,6 @@ Deno.serve(async (req) => {
     const aiKey = Deno.env.get("AI_API_KEY");
     const aiUrl = Deno.env.get("AI_API_URL") ??
       "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-    const aiModel = Deno.env.get("AI_MODEL") ?? "gemini-2.5-flash";
     if (!aiKey) {
       return new Response(JSON.stringify({ error: "AI_API_KEY not configured" }), {
         status: 500,
@@ -106,25 +106,30 @@ Deno.serve(async (req) => {
       });
     }
 
-    const aiRes = await fetch(aiUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${aiKey}`,
-      },
-      body: JSON.stringify({
-        model: aiModel,
-        messages: [
-          { role: "system", content: PARSE_PROMPT },
-          { role: "user", content: text },
-        ],
-        response_format: { type: "json_object" },
-      }),
-    });
+    // AI_MODEL is tried first; with the default Gemini endpoint, busy models fall back to others.
+    const models = Deno.env.get("AI_API_URL") ? [Deno.env.get("AI_MODEL") ?? "gpt-4o-mini"] : modelList("AI_MODEL");
+    const { res: aiRes } = await callWithFallback(models, (model, signal) =>
+      fetch(aiUrl, {
+        method: "POST",
+        signal,
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${aiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: PARSE_PROMPT },
+            { role: "user", content: text },
+          ],
+          response_format: { type: "json_object" },
+        }),
+      })
+    );
 
-    if (aiRes.status === 429) {
-      return new Response(JSON.stringify({ error: "Rate limit reached, please retry shortly" }), {
-        status: 429,
+    if (aiRes.status === 429 || aiRes.status >= 500) {
+      return new Response(JSON.stringify({ error: AI_BUSY_MESSAGE }), {
+        status: 503,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

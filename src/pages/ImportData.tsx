@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import AIStatementImport from "@/components/import/AIStatementImport";
 
 interface ImportResult {
   success: boolean;
@@ -57,9 +58,11 @@ export default function ImportData() {
       <div className="page-header">
         <h1 className="page-title">Import Data</h1>
         <p className="page-subtitle">
-          Upload historical transaction data from CSV files
+          Import transactions from statements and CSV files
         </p>
       </div>
+
+      <AIStatementImport />
 
       <Card>
         <CardHeader>

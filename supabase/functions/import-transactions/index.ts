@@ -120,35 +120,80 @@ Deno.serve(async (req) => {
     }
 
 
-    const { csvContent } = await req.json();
-    
-    if (!csvContent) {
-      return new Response(
-        JSON.stringify({ error: 'CSV content is required' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
+    const body = await req.json();
+    const { csvContent } = body;
+    let totalParsed = 0;
+    let skippedDuplicates = 0;
+    let records: Record<string, unknown>[] = [];
 
-    const transactions = parseCSV(csvContent);
-    
-    if (transactions.length === 0) {
-      return new Response(
-        JSON.stringify({ error: 'No valid transactions found in CSV' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    if (Array.isArray(body.rows)) {
+      // Rows reviewed in the UI after AI statement parsing (parse-statement).
+      const rows = (body.rows as any[]).slice(0, 5000).filter((r) =>
+        r && !isNaN(Date.parse(r.date)) && (Number(r.money_in) > 0 || Number(r.money_out) > 0)
       );
-    }
+      totalParsed = rows.length;
+      if (rows.length === 0) {
+        return new Response(JSON.stringify({ error: 'No rows to import' }), {
+          status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      // Never import a receipt code that already exists.
+      const refs = [...new Set(rows.map((r) => r.reference ? String(r.reference).toUpperCase() : null).filter(Boolean))] as string[];
+      const known = new Set<string>();
+      for (let i = 0; i < refs.length; i += 200) {
+        const { data } = await supabase.from('transactions').select('provider_transaction_id')
+          .in('provider_transaction_id', refs.slice(i, i + 200));
+        for (const d of data || []) known.add(String(d.provider_transaction_id).toUpperCase());
+      }
+      const seen = new Set<string>();
+      const fileName = typeof body.fileName === 'string' ? body.fileName.slice(0, 200) : null;
+      for (const r of rows) {
+        const ref = r.reference ? String(r.reference).toUpperCase() : null;
+        if (ref && (known.has(ref) || seen.has(ref))) { skippedDuplicates++; continue; }
+        if (ref) seen.add(ref);
+        // Statement times are Kenyan local time (EAT, UTC+3).
+        const local = String(r.date).replace(/(Z|[+-]\d{2}:?\d{2})$/, '');
+        records.push({
+          transaction_date: new Date(`${local}+03:00`).toISOString(),
+          description: [ref ? `Ref ${ref}` : null, String(r.description || '').slice(0, 1000)].filter(Boolean).join(' • '),
+          credit: Math.round(Math.abs(Number(r.money_in) || 0) * 100) / 100,
+          debit: Math.round(Math.abs(Number(r.money_out) || 0) * 100) / 100,
+          running_balance: r.balance == null ? 0 : Number(r.balance) || 0,
+          payment_provider: 'statement_ai',
+          provider_transaction_id: ref,
+          provider_payload: { source: 'ai_statement_import', file: fileName, raw: r },
+          created_by: userData.user.id,
+        });
+      }
+    } else {
+      if (!csvContent) {
+        return new Response(
+          JSON.stringify({ error: 'CSV content is required' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
 
-    // Prepare transaction records for insertion
-    const records = transactions.map(tx => {
-      const parsedDate = parseDate(tx.date);
-      return {
-        transaction_date: parsedDate ? parsedDate.toISOString() : new Date().toISOString(),
-        description: tx.description,
-        debit: parseAmount(tx.debit),
-        credit: parseAmount(tx.credit),
-        running_balance: parseAmount(tx.balance)
-      };
-    });
+      const transactions = parseCSV(csvContent);
+      totalParsed = transactions.length;
+
+      if (transactions.length === 0) {
+        return new Response(
+          JSON.stringify({ error: 'No valid transactions found in CSV' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      records = transactions.map(tx => {
+        const parsedDate = parseDate(tx.date);
+        return {
+          transaction_date: parsedDate ? parsedDate.toISOString() : new Date().toISOString(),
+          description: tx.description,
+          debit: parseAmount(tx.debit),
+          credit: parseAmount(tx.credit),
+          running_balance: parseAmount(tx.balance)
+        };
+      });
+    }
 
     // Insert in batches of 500
     const batchSize = 500;
@@ -182,7 +227,8 @@ Deno.serve(async (req) => {
     return new Response(
       JSON.stringify({
         success: true,
-        totalParsed: transactions.length,
+        totalParsed,
+        skippedDuplicates,
         totalInserted,
         autoMatched,
         toSuspense,
