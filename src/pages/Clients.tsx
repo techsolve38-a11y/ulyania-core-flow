@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Filter, Plus, Users, Loader2, UserCheck } from "lucide-react";
+import { Search, Filter, Plus, Users, Loader2, UserCheck, ArrowUpDown } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ClientCard } from "@/components/clients/ClientCard";
@@ -23,6 +23,7 @@ export default function Clients() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [officerFilter, setOfficerFilter] = useState("all");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [sortBy, setSortBy] = useState("newest");
   const { user } = useCurrentUser();
   const canManage = user?.role === "admin" || user?.role === "back_office";
   const officers = useFieldOfficers(canManage);
@@ -41,8 +42,22 @@ export default function Clients() {
   });
 
 
-  const officerNameById = (id: string | null | undefined) =>
-    id ? officers.find((o) => o.id === id)?.name || "Unknown" : null;
+  // Loan figures per client (active, overdue, amount owed...)
+  const { data: summaries } = useQuery({
+    queryKey: ["client-loan-summary"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("client_loan_summary").select("*");
+      if (error) throw error;
+      return new Map((data ?? []).map((r) => [r.client_id as string, r]));
+    },
+  });
+  const summaryOf = (id: string) => summaries?.get(id);
+
+  const officerNameById = (id: string | null | undefined) => {
+    if (!id) return null;
+    if (officers.length === 0) return "…"; // names still loading
+    return officers.find((o) => o.id === id)?.name || "Former staff member";
+  };
 
   const filteredClients = clients?.filter((client) => {
     const matchesSearch =
@@ -57,6 +72,15 @@ export default function Clients() {
         ? !client.assigned_officer_id
         : client.assigned_officer_id === officerFilter);
     return matchesSearch && matchesStatus && matchesOfficer;
+  })?.sort((a, b) => {
+    const sa = summaryOf(a.id), sb = summaryOf(b.id);
+    if (sortBy === "owed") return Number(sb?.outstanding ?? 0) - Number(sa?.outstanding ?? 0);
+    if (sortBy === "overdue") {
+      return Number(sb?.overdue_loans ?? 0) - Number(sa?.overdue_loans ?? 0)
+        || Number(sb?.outstanding ?? 0) - Number(sa?.outstanding ?? 0);
+    }
+    if (sortBy === "name") return a.name.localeCompare(b.name);
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
   });
 
   return (
@@ -101,6 +125,18 @@ export default function Clients() {
             <SelectItem value="blocked">Blocked</SelectItem>
           </SelectContent>
         </Select>
+        <Select value={sortBy} onValueChange={setSortBy}>
+          <SelectTrigger className="w-full sm:w-[170px]">
+            <ArrowUpDown className="w-4 h-4 mr-2" />
+            <SelectValue placeholder="Sort" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="newest">Newest first</SelectItem>
+            <SelectItem value="owed">Owes the most</SelectItem>
+            <SelectItem value="overdue">Overdue first</SelectItem>
+            <SelectItem value="name">Name A–Z</SelectItem>
+          </SelectContent>
+        </Select>
         {canManage && (
           <Select value={officerFilter} onValueChange={setOfficerFilter}>
             <SelectTrigger className="w-full sm:w-[200px]">
@@ -136,8 +172,12 @@ export default function Clients() {
                 phone: client.phone,
                 location: client.location || "Not specified",
                 status: client.status as ClientStatus,
-                activeLoans: 0,
-                totalLoans: 0,
+                activeLoans: Number(summaryOf(client.id)?.active_loans ?? 0),
+                totalLoans: Number(summaryOf(client.id)?.total_loans ?? 0),
+                overdueLoans: Number(summaryOf(client.id)?.overdue_loans ?? 0),
+                outstanding: Number(summaryOf(client.id)?.outstanding ?? 0),
+                nextDueDate: summaryOf(client.id)?.next_due_date ?? null,
+                pendingApplications: Number(summaryOf(client.id)?.pending_applications ?? 0),
                 officerName: officerNameById((client as any).assigned_officer_id),
               }}
             />

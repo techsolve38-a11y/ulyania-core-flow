@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, AlertCircle } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { DocumentUploadCard } from "@/components/applications/DocumentUploadCard";
 import { AddClientDialog } from "@/components/clients/AddClientDialog";
@@ -66,6 +66,15 @@ export default function Applications() {
       setSelectedClient(latest.client_code);
     }
   };
+
+  // Opened from a client's page ("Create New Loan"): preselect that client.
+  const [searchParams] = useSearchParams();
+  const presetClientId = searchParams.get("clientId");
+  useEffect(() => {
+    if (!presetClientId || selectedClient || !clients) return;
+    const match = clients.find((c) => c.id === presetClientId);
+    if (match) setSelectedClient(match.client_code);
+  }, [presetClientId, clients, selectedClient]);
 
   const selectedClientData = clients?.find(c => c.client_code === selectedClient);
   const { user: currentUser } = useCurrentUser();

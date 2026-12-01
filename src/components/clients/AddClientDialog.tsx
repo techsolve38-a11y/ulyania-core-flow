@@ -183,32 +183,6 @@ export function AddClientDialog({ open, onOpenChange, onSuccess }: AddClientDial
               )}
             />
 
-            <FormField
-              control={form.control}
-              name="status"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Status</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select status" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="new">New</SelectItem>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="trusted">Trusted</SelectItem>
-                      <SelectItem value="loyal">Loyal</SelectItem>
-                      <SelectItem value="delinquent">Delinquent</SelectItem>
-                      <SelectItem value="blocked">Blocked</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
             {canAssign && (
               <FormField
                 control={form.control}

@@ -77,6 +77,13 @@ export type Database = {
             foreignKeyName: "client_credits_client_id_fkey"
             columns: ["client_id"]
             isOneToOne: false
+            referencedRelation: "client_loan_summary"
+            referencedColumns: ["client_id"]
+          },
+          {
+            foreignKeyName: "client_credits_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
             referencedRelation: "clients"
             referencedColumns: ["id"]
           },
@@ -85,6 +92,9 @@ export type Database = {
       clients: {
         Row: {
           assigned_officer_id: string | null
+          blocked_at: string | null
+          blocked_by: string | null
+          blocked_reason: string | null
           client_code: string
           created_at: string
           created_by: string | null
@@ -105,6 +115,9 @@ export type Database = {
         }
         Insert: {
           assigned_officer_id?: string | null
+          blocked_at?: string | null
+          blocked_by?: string | null
+          blocked_reason?: string | null
           client_code: string
           created_at?: string
           created_by?: string | null
@@ -125,6 +138,9 @@ export type Database = {
         }
         Update: {
           assigned_officer_id?: string | null
+          blocked_at?: string | null
+          blocked_by?: string | null
+          blocked_reason?: string | null
           client_code?: string
           created_at?: string
           created_by?: string | null
@@ -261,6 +277,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "loan_applications_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "client_loan_summary"
+            referencedColumns: ["client_id"]
+          },
           {
             foreignKeyName: "loan_applications_client_id_fkey"
             columns: ["client_id"]
@@ -404,6 +427,13 @@ export type Database = {
           status?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "loan_restructures_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "client_loan_summary"
+            referencedColumns: ["client_id"]
+          },
           {
             foreignKeyName: "loan_restructures_client_id_fkey"
             columns: ["client_id"]
@@ -688,7 +718,21 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      client_loan_summary: {
+        Row: {
+          active_loans: number | null
+          client_id: string | null
+          last_disbursed_at: string | null
+          next_due_date: string | null
+          outstanding: number | null
+          overdue_loans: number | null
+          pending_applications: number | null
+          repaid_loans: number | null
+          total_borrowed: number | null
+          total_loans: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       admin_delete_loan: { Args: { _application_id: string }; Returns: string }
@@ -708,6 +752,10 @@ export type Database = {
       can_modify_transactions: { Args: { _user_id: string }; Returns: boolean }
       can_view_transactions: { Args: { _user_id: string }; Returns: boolean }
       client_loan_limit: { Args: { _client_id: string }; Returns: Json }
+      compute_client_status: {
+        Args: { _client_id: string; _current?: string }
+        Returns: string
+      }
       disburse_approved_loan: {
         Args: {
           _application_id: string
@@ -795,6 +843,10 @@ export type Database = {
       }
       reverse_loan: {
         Args: { _loan_id: string; _reason: string }
+        Returns: string
+      }
+      set_client_blocked: {
+        Args: { _blocked: boolean; _client_id: string; _reason?: string }
         Returns: string
       }
       set_client_loan_limit: {
