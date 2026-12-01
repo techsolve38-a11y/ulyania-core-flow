@@ -121,6 +121,24 @@ supabase functions deploy
 4. Deploy. Every push to `main` redeploys automatically.
 5. Optional: add your own domain under **Settings → Domains**.
 
+### Alternative: AWS Amplify Hosting
+
+1. In the AWS console, open **Amplify → Create new app → GitHub**, pick
+   `ulyania-core-flow` and the `independent-hosting` branch. The build
+   settings come from `amplify.yml`.
+2. Under **Advanced settings → Environment variables**, add
+   `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and
+   `VITE_SUPABASE_PROJECT_ID` (same values as in `.env`).
+3. After the first deploy, open **Hosting → Rewrites and redirects → Manage**
+   and add this rule so page links like `/clients/C-2026-0018` work when opened
+   directly or refreshed:
+   - Source: `</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webmanifest)$)([^.]+$)/>`
+   - Target: `/index.html`
+   - Type: `200 (Rewrite)`
+4. Add the Amplify address (e.g. `https://independent-hosting.xxxx.amplifyapp.com`)
+   in Supabase under **Authentication → URL Configuration** (Site URL and
+   Redirect URLs), so login and password-reset links work.
+
 In Supabase → **Authentication → URL Configuration**, set the **Site URL**
 to your new website address so login and password-reset links work.
 
