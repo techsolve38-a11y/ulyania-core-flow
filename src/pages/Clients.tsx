@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search, Filter, Plus, Users, Loader2, UserCheck } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -13,24 +13,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { useFieldOfficers } from "@/hooks/useFieldOfficers";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 type ClientStatus = "new" | "active" | "trusted" | "loyal" | "delinquent" | "blocked";
-
-interface OfficerOption {
-  id: string;
-  name: string;
-  role: string;
-}
 
 export default function Clients() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [officerFilter, setOfficerFilter] = useState("all");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
-  const [officers, setOfficers] = useState<OfficerOption[]>([]);
   const { user } = useCurrentUser();
   const canManage = user?.role === "admin" || user?.role === "back_office";
+  const officers = useFieldOfficers(canManage);
 
   const { data: clients, isLoading, refetch } = useQuery({
     queryKey: ["clients"],
@@ -45,20 +40,6 @@ export default function Clients() {
     },
   });
 
-  useEffect(() => {
-    if (!canManage) return;
-    (async () => {
-      try {
-        const { data, error } = await supabase.functions.invoke("manage-users", {
-          body: { action: "list_field_officers" },
-        });
-        if (error) throw error;
-        setOfficers(data?.users || []);
-      } catch (err) {
-        console.error("Failed to load officers", err);
-      }
-    })();
-  }, [canManage]);
 
   const officerNameById = (id: string | null | undefined) =>
     id ? officers.find((o) => o.id === id)?.name || "Unknown" : null;

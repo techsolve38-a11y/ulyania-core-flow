@@ -1,5 +1,5 @@
 import { useClientCredit } from "@/hooks/useClientCredit";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, User, Phone, MapPin, CreditCard, Calendar, Mail, FileText, Edit, TrendingUp, Loader2, Printer, Send, HandCoins, UserCheck } from "lucide-react";
@@ -10,18 +10,17 @@ import { ClientStatusBadge } from "@/components/clients/ClientStatusBadge";
 import { LoanStatusBadge } from "@/components/loans/LoanStatusBadge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { useFieldOfficers } from "@/hooks/useFieldOfficers";
 import { toast } from "sonner";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { LoanLimitCard } from "@/components/loans/LoanLimitCard";
-
-interface OfficerOption { id: string; name: string; role: string; }
 
 export default function ClientDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useCurrentUser();
   const canAssign = user?.role === "admin" || user?.role === "back_office";
-  const [officers, setOfficers] = useState<OfficerOption[]>([]);
+  const officers = useFieldOfficers(canAssign);
   const [reassigning, setReassigning] = useState(false);
 
   const { data: client, isLoading, refetch: refetchClient } = useQuery({
@@ -57,16 +56,6 @@ export default function ClientDetail() {
 
   const { credit: heldCredit, feePrepaid } = useClientCredit(client?.id);
 
-  useEffect(() => {
-    if (!canAssign) return;
-    (async () => {
-      try {
-        const { data, error } = await supabase.functions.invoke("manage-users", { body: { action: "list_field_officers" } });
-        if (error) throw error;
-        setOfficers((data?.users || []) as OfficerOption[]);
-      } catch (e) { console.error(e); }
-    })();
-  }, [canAssign]);
 
   const reassign = async (officerId: string) => {
     if (!client) return;

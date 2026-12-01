@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { useFieldOfficers } from "@/hooks/useFieldOfficers";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
@@ -50,17 +51,11 @@ interface AddClientDialogProps {
   onSuccess?: () => void;
 }
 
-interface OfficerOption {
-  id: string;
-  name: string;
-  role: string;
-}
-
 export function AddClientDialog({ open, onOpenChange, onSuccess }: AddClientDialogProps) {
   const [isLoading, setIsLoading] = useState(false);
-  const [officers, setOfficers] = useState<OfficerOption[]>([]);
   const { user } = useCurrentUser();
   const canAssign = user?.role === "admin" || user?.role === "back_office";
+  const officers = useFieldOfficers(open && canAssign);
 
   const form = useForm<ClientFormData>({
     resolver: zodResolver(clientSchema),
@@ -76,20 +71,6 @@ export function AddClientDialog({ open, onOpenChange, onSuccess }: AddClientDial
     },
   });
 
-  useEffect(() => {
-    if (!open || !canAssign) return;
-    (async () => {
-      try {
-        const { data, error } = await supabase.functions.invoke("manage-users", {
-          body: { action: "list_field_officers" },
-        });
-        if (error) throw error;
-        setOfficers((data?.users || []) as OfficerOption[]);
-      } catch (err) {
-        console.error("Failed to load field officers", err);
-      }
-    })();
-  }, [open, canAssign]);
 
   const onSubmit = async (data: ClientFormData) => {
     setIsLoading(true);

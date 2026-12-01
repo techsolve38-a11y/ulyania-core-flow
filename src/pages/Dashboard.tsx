@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Wallet, Users, AlertTriangle, TrendingUp, ArrowUpRight, ArrowDownRight } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MetricCard } from "@/components/dashboard/MetricCard";
@@ -20,33 +20,14 @@ const fmtKES = (n: number) =>
   `KES ${Math.round(n).toLocaleString("en-KE")}`;
 
 export default function Dashboard() {
-  const [userName, setUserName] = useState("");
-  const [userRole, setUserRole] = useState("");
-  const [userInitials, setUserInitials] = useState("");
   const queryClient = useQueryClient();
   const { user: currentUser } = useCurrentUser();
+  const userName = currentUser?.name ?? "";
+  const userRole = currentUser?.roleLabel ?? "";
+  const userInitials = currentUser?.initials ?? "";
   const canPostPayments = currentUser?.role === "admin" || currentUser?.role === "back_office";
   const { data: risk } = usePortfolioRisk();
 
-  useEffect(() => {
-    const loadUser = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const name = user.user_metadata?.full_name || user.email || "User";
-      setUserName(name);
-      setUserInitials(name.split(" ").map((n: string) => n[0]).join("").toUpperCase().slice(0, 2));
-      const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", user.id);
-      const role = roles?.[0]?.role || "user";
-      const roleLabels: Record<string, string> = {
-        admin: "Admin",
-        back_office: "Back Office",
-        field_officer: "Field Officer",
-        user: "Client",
-      };
-      setUserRole(roleLabels[role] || role);
-    };
-    loadUser();
-  }, []);
 
   // Realtime: refresh metrics when loans/transactions/applications change
   useEffect(() => {
