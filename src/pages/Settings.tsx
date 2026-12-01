@@ -262,17 +262,28 @@ export default function Settings() {
               <p className="font-medium">KES {loanLimitRules.minLimit.toLocaleString()} – {loanLimitRules.maxLimit.toLocaleString()}</p>
             </div>
             <div>
-              <p className="text-muted-foreground">Each on-time loan</p>
-              <p className="font-medium">+KES {loanLimitRules.stepUp.toLocaleString()}</p>
+              <p className="text-muted-foreground">Each early installment</p>
+              <p className="font-medium">+KES {loanLimitRules.earlyBonus.toLocaleString()}</p>
             </div>
             <div>
-              <p className="text-muted-foreground">Each late / restructured loan</p>
-              <p className="font-medium">−KES {loanLimitRules.stepDown.toLocaleString()}</p>
+              <p className="text-muted-foreground">Each on-time installment</p>
+              <p className="font-medium">+KES {loanLimitRules.onTimeBonus.toLocaleString()}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Each late installment</p>
+              <p className="font-medium">{loanLimitRules.latePenalty ? `−KES ${loanLimitRules.latePenalty.toLocaleString()}` : "Nothing"}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Most from one loan</p>
+              <p className="font-medium">+KES {loanLimitRules.perLoanCap.toLocaleString()}</p>
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            "On time" means repaid in full within {loanLimitRules.graceDays} days of the due date. Admins can set a
-            different limit for a client on the client's page.
+            Installments are weekly from disbursement. Early = fully paid {loanLimitRules.earlyDays}+ days before the due
+            date; on time = up to {loanLimitRules.lateGraceDays} day(s) after it, with up to KES{" "}
+            {loanLimitRules.shortfallTolerance.toLocaleString()} short allowed. Increases are added once a client has
+            repaid {loanLimitRules.unlockAfterLoans} loans. Restructured loans take off KES{" "}
+            {loanLimitRules.restructurePenalty.toLocaleString()}. Admins can set a different limit on a client's page.
           </p>
           {currentUser?.role === "admin" && (
             <Button variant="outline" size="sm" onClick={() => setLimitsDialogOpen(true)}>

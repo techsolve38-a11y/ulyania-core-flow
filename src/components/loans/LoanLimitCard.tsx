@@ -75,6 +75,39 @@ export function LoanLimitCard({ clientId, isAdmin }: Props) {
               </p>
             )}
             <p className="text-xs text-muted-foreground">{explainLimit(limit)}</p>
+            {limit.loans?.length > 0 && (
+              <details className="text-xs">
+                <summary className="cursor-pointer text-primary">How each loan counted</summary>
+                <div className="mt-2 rounded-md border divide-y">
+                  {limit.loans.map((l) => (
+                    <div key={l.loan_id} className="flex items-center justify-between gap-2 px-2 py-1.5">
+                      <div className="min-w-0">
+                        <p className="font-medium">
+                          {kes(l.principal)} · {new Date(l.disbursed_at).toLocaleDateString()}
+                        </p>
+                        <p className="text-muted-foreground">
+                          {l.restructured
+                            ? "Restructured"
+                            : [
+                                l.early && `${l.early} early`,
+                                l.on_time && `${l.on_time} on time`,
+                                l.late && `${l.late} late`,
+                                l.not_due && `${l.not_due} not due yet`,
+                              ].filter(Boolean).join(" · ") || "No installments due yet"}
+                          {!l.restructured && l.raw_change > l.change && ` (capped)`}
+                        </p>
+                      </div>
+                      <span className={l.change > 0 ? "text-success font-medium" : l.change < 0 ? "text-destructive font-medium" : "text-muted-foreground"}>
+                        {l.change > 0 ? "+" : ""}{l.change ? kes(l.change).replace("KES ", "") : "0"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {!limit.unlocked && limit.earned > 0 && (
+                  <p className="mt-1 text-muted-foreground">Increases are added once {limit.rules?.unlockAfterLoans ?? 3} loans are repaid.</p>
+                )}
+              </details>
+            )}
             {isAdmin && (
               <Button variant="outline" size="sm" onClick={() => {
                 setAmount(String(limit.override ?? limit.auto_limit));
