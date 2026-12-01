@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import { Shield, CreditCard, MessageSquare, Users, Building2 } from "lucide-react";
+import { Shield, CreditCard, MessageSquare, Users, Building2, Gauge } from "lucide-react";
+import { LoanLimitsDialog } from "@/components/settings/LoanLimitsDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -31,6 +32,7 @@ export default function Settings() {
   const [smsDialogOpen, setSmsDialogOpen] = useState(false);
   const [usersDialogOpen, setUsersDialogOpen] = useState(false);
   const [productsDialogOpen, setProductsDialogOpen] = useState(false);
+  const [limitsDialogOpen, setLimitsDialogOpen] = useState(false);
 
   const {
     loading,
@@ -39,6 +41,7 @@ export default function Settings() {
     fees,
     smsTemplates,
     smsToggles,
+    loanLimitRules,
     saveSetting,
     saveProducts,
     setProductEnabled,
@@ -235,6 +238,50 @@ export default function Settings() {
         </CardContent>
       </Card>
 
+      {/* Loan Limits */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Gauge className="w-5 h-5 text-primary" />
+            </div>
+            <div>
+              <CardTitle>Loan Limits</CardTitle>
+              <CardDescription>How each client's maximum loan is worked out</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-4 text-sm">
+            <div>
+              <p className="text-muted-foreground">Starting limit</p>
+              <p className="font-medium">KES {loanLimitRules.startingLimit.toLocaleString()}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Range</p>
+              <p className="font-medium">KES {loanLimitRules.minLimit.toLocaleString()} – {loanLimitRules.maxLimit.toLocaleString()}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Each on-time loan</p>
+              <p className="font-medium">+KES {loanLimitRules.stepUp.toLocaleString()}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Each late / restructured loan</p>
+              <p className="font-medium">−KES {loanLimitRules.stepDown.toLocaleString()}</p>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            "On time" means repaid in full within {loanLimitRules.graceDays} days of the due date. Admins can set a
+            different limit for a client on the client's page.
+          </p>
+          {currentUser?.role === "admin" && (
+            <Button variant="outline" size="sm" onClick={() => setLimitsDialogOpen(true)}>
+              Edit Rules
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+
       {/* SMS Configuration */}
       <Card>
         <CardHeader>
@@ -336,6 +383,20 @@ export default function Settings() {
           } catch (err) {
             console.error(err);
             toast.error("Could not save fees. You may not have permission.");
+          }
+        }}
+      />
+      <LoanLimitsDialog
+        open={limitsDialogOpen}
+        onOpenChange={setLimitsDialogOpen}
+        rules={loanLimitRules}
+        onSave={async (data) => {
+          try {
+            await saveSetting("loan_limits", data);
+            toast.success("Loan limit rules updated");
+          } catch (err) {
+            console.error(err);
+            toast.error("Could not save. Only an admin can change loan limit rules.");
           }
         }}
       />

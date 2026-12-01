@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { LoanLimitCard } from "@/components/loans/LoanLimitCard";
 
 interface OfficerOption { id: string; name: string; role: string; }
 
@@ -324,6 +325,7 @@ export default function ClientDetail() {
             </CardContent>
           </Card>
 
+          <LoanLimitCard clientId={client.id} isAdmin={user?.role === "admin"} />
 
           <Card>
             <CardHeader>

@@ -21,6 +21,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useClientOutstandingLoans, outstandingWarningText } from "@/hooks/useClientOutstandingLoans";
+import { useClientLoanLimit, explainLimit, kes } from "@/hooks/useLoanLimit";
 
 export default function Applications() {
   const navigate = useNavigate();
@@ -83,6 +84,11 @@ export default function Applications() {
   };
 
   const principalNum = parseFloat(principal) || 0;
+  const { data: loanLimit } = useClientLoanLimit(selectedClientData?.id);
+  const [limitOverrideReason, setLimitOverrideReason] = useState("");
+  const aboveLimit = !!loanLimit && principalNum > loanLimit.limit;
+  const limitOverrideValid = limitOverrideReason.trim().length >= 10;
+  const blockedByLimit = aboveLimit && !(isAdmin && limitOverrideValid);
   const selectedLoan = loanTypes[loanType];
   const interestAmount = selectedLoan ? principalNum * selectedLoan.interest : 0;
   const processingFee = 500;
@@ -93,6 +99,10 @@ export default function Applications() {
     if (!selectedClientData || !selectedLoan) return;
     if (blockedByDuplicate) {
       toast.error(duplicateWarning);
+      return;
+    }
+    if (blockedByLimit) {
+      toast.error(`Amount is above this client's loan limit of ${kes(loanLimit?.limit)}`);
       return;
     }
     setSubmitting(true);
@@ -112,6 +122,7 @@ export default function Applications() {
           ? { ...uploads, duplicate_override_reason: overrideReason.trim() }
           : uploads,
         status: "applied",
+        ...(aboveLimit && isAdmin && limitOverrideValid ? { limit_override_reason: limitOverrideReason.trim() } : {}),
       });
       if (error) throw error;
 
@@ -295,9 +306,39 @@ export default function Applications() {
                 onChange={(e) => setPrincipal(e.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                Minimum: KES 5,000 • Maximum: KES 500,000
+                {loanLimit
+                  ? <>This client's loan limit: <span className="font-medium text-foreground">{kes(loanLimit.limit)}</span>{loanLimit.override != null ? " (set by admin)" : ""}</>
+                  : "Minimum: KES 5,000 • Maximum: KES 500,000"}
               </p>
             </div>
+
+            {aboveLimit && loanLimit && (
+              <Alert className="border-destructive/40 bg-destructive/5">
+                <AlertCircle className="h-4 w-4 text-destructive" />
+                <AlertDescription className="space-y-3">
+                  <p className="text-sm text-destructive">
+                    {kes(principalNum)} is above this client's loan limit of {kes(loanLimit.limit)}.
+                  </p>
+                  <p className="text-xs text-muted-foreground">{explainLimit(loanLimit)}</p>
+                  {isAdmin ? (
+                    <div className="space-y-2">
+                      <Label htmlFor="limit-override" className="text-xs">Admin override reason (min 10 characters)</Label>
+                      <Textarea
+                        id="limit-override"
+                        placeholder="Why this client may borrow above their limit..."
+                        value={limitOverrideReason}
+                        onChange={(e) => setLimitOverrideReason(e.target.value)}
+                        className="min-h-[60px]"
+                      />
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Lower the amount, or ask an admin to approve a higher amount.
+                    </p>
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
 
             <div className="space-y-2">
               <Label htmlFor="purpose">Loan Purpose</Label>
@@ -338,7 +379,7 @@ export default function Applications() {
               <Button variant="outline" onClick={() => setStep(1)}>
                 Back
               </Button>
-              <Button onClick={() => setStep(3)} disabled={!loanType || !principal}>
+              <Button onClick={() => setStep(3)} disabled={!loanType || !principal || blockedByLimit}>
                 Continue
               </Button>
             </div>

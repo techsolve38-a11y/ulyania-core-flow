@@ -22,12 +22,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useApproveApplication } from "@/components/loans/useApproveApplication";
 
 export default function ApplicationsList() {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState("all");
   const [selectedApp, setSelectedApp] = useState<any>(null);
   const queryClient = useQueryClient();
+  const { user: currentUser } = useCurrentUser();
+  const { approve, approving, dialog: approveDialog } = useApproveApplication(currentUser?.role === "admin", () => {
+    queryClient.invalidateQueries({ queryKey: ["loan-applications"] });
+    queryClient.invalidateQueries({ queryKey: ["loans"] });
+    setSelectedApp(null);
+  });
 
   const { data: applications, isLoading } = useQuery({
     queryKey: ["loan-applications"],
@@ -145,7 +153,8 @@ export default function ApplicationsList() {
                         <Button
                           size="sm"
                           variant="default"
-                          onClick={() => updateStatus.mutate({ id: app.id, status: "approved" })}
+                          disabled={approving}
+                          onClick={() => approve(app)}
                         >
                           <CheckCircle className="w-4 h-4 mr-1" /> Approve
                         </Button>
@@ -225,13 +234,14 @@ export default function ApplicationsList() {
               >
                 Reject
               </Button>
-              <Button onClick={() => updateStatus.mutate({ id: selectedApp.id, status: "approved" })}>
+              <Button disabled={approving} onClick={() => approve(selectedApp)}>
                 Approve
               </Button>
             </DialogFooter>
           )}
         </DialogContent>
       </Dialog>
+      {approveDialog}
     </div>
   );
 }

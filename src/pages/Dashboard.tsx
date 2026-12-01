@@ -13,6 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { RecordCashCollectionDialog } from "@/components/collections/RecordCashCollectionDialog";
 import { PastePaymentDialog } from "@/components/payments/PastePaymentDialog";
 import { PendingApprovals } from "@/components/dashboard/PendingApprovals";
+import { PendingRestructures } from "@/components/dashboard/PendingRestructures";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 const fmtKES = (n: number) =>
@@ -185,6 +186,7 @@ export default function Dashboard() {
         </div>
 
         <div className="space-y-4">
+          {canPostPayments && <PendingRestructures isAdmin={currentUser?.role === "admin"} />}
           {canPostPayments && <PendingApprovals />}
 
           <div className="metric-card">

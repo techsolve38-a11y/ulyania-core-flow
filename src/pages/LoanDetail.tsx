@@ -39,6 +39,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { arrearsBucket, arrearsBucketClass, ARREARS_LABELS, daysOverdue } from "@/lib/arrears";
 import { cn } from "@/lib/utils";
+import { useApproveApplication } from "@/components/loans/useApproveApplication";
+import { useLoanRestructures } from "@/hooks/useLoanRestructures";
+import { RestructurePanel } from "@/components/loans/RestructurePanel";
+import { ProposeRestructureDialog } from "@/components/loans/ProposeRestructureDialog";
+import { Repeat } from "lucide-react";
 
 interface LoanView {
   id: string;
@@ -58,6 +63,8 @@ interface LoanView {
   created_at: string;
   duration_weeks: number | null;
   rejection_reason: string | null;
+  limit_override_by: string | null;
+  restructured: boolean;
   source: "loan" | "application";
 }
 
@@ -80,6 +87,8 @@ async function fetchLoan(id: string): Promise<LoanView | null> {
     created_at: loan.created_at,
     duration_weeks: app?.duration_weeks ?? null,
     rejection_reason: null,
+    limit_override_by: app?.limit_override_by ?? null,
+    restructured: !!loan.restructured,
     source: "loan",
   });
 
@@ -120,6 +129,8 @@ async function fetchLoan(id: string): Promise<LoanView | null> {
       created_at: app.created_at,
       duration_weeks: app.duration_weeks ?? null,
       rejection_reason: (app as any).rejection_reason ?? null,
+      limit_override_by: app.limit_override_by ?? null,
+      restructured: false,
       source: "application",
     };
   }
@@ -155,6 +166,14 @@ export default function LoanDetail() {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [acting, setActing] = useState(false);
+  const [restructureOpen, setRestructureOpen] = useState(false);
+  const { approve: approveApplication, approving, dialog: approveDialog } = useApproveApplication(
+    currentUser?.role === "admin",
+    () => {
+      queryClient.invalidateQueries({ queryKey: ["loan-detail", id] });
+      queryClient.invalidateQueries({ queryKey: ["loan-applications"] });
+    },
+  );
   const [manualOpen, setManualOpen] = useState(false);
 
   const { data: loan, isLoading, isError } = useQuery({
@@ -179,6 +198,12 @@ export default function LoanDetail() {
     return () => { supabase.removeChannel(channel); };
   }, [id, queryClient]);
 
+  const { data: restructureData } = useLoanRestructures(loan?.id, loan?.source === "loan");
+  const refreshRestructures = () => {
+    queryClient.invalidateQueries({ queryKey: ["loan-restructures", loan?.id] });
+    queryClient.invalidateQueries({ queryKey: ["loan-detail", id] });
+    queryClient.invalidateQueries({ queryKey: ["pending-restructures"] });
+  };
   const { data: client } = useQuery({
     queryKey: ["loan-client", loan?.client_id],
     queryFn: async () => {
@@ -354,19 +379,9 @@ export default function LoanDetail() {
   const inArrears = loan.source === "loan" && outstanding > 0 && overdueDays > 0;
   const bucket = arrearsBucket(overdueDays);
 
-  const handleApprove = async () => {
+  const handleApprove = () => {
     if (!loan) return;
-    setActing(true);
-    const { data: { user } } = await supabase.auth.getUser();
-    const { error } = await supabase
-      .from("loan_applications")
-      .update({ status: "approved", approved_at: new Date().toISOString(), approved_by: user?.id ?? null })
-      .eq("id", loan.id);
-    setActing(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success("Application approved");
-    queryClient.invalidateQueries({ queryKey: ["loan-detail", id] });
-    queryClient.invalidateQueries({ queryKey: ["loan-applications"] });
+    approveApplication({ id: loan.id, client_id: loan.client_id, principal: loan.principal, limit_override_by: loan.limit_override_by });
   };
 
   const handleReject = async () => {
@@ -405,6 +420,9 @@ export default function LoanDetail() {
                 </span>
               )}
               <LoanStatusBadge status={loan.status as any} />
+              {loan.restructured && (
+                <span className="text-xs px-2 py-0.5 rounded bg-purple-500/10 text-purple-600">Restructured</span>
+              )}
               {inArrears && (
                 <span className={cn("text-xs px-2 py-0.5 rounded border", arrearsBucketClass(bucket))}>
                   {ARREARS_LABELS[bucket]} • {overdueDays}d late
@@ -515,6 +533,17 @@ export default function LoanDetail() {
             </CardContent>
           </Card>
 
+          {restructureData && (
+            <RestructurePanel
+              restructures={restructureData.restructures}
+              schedule={restructureData.schedule}
+              isAdmin={currentUser?.role === "admin"}
+              currentUserId={currentUser?.id ?? null}
+              onChanged={refreshRestructures}
+            />
+          )}
+
+          {!restructureData?.schedule.length && (
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -586,6 +615,7 @@ export default function LoanDetail() {
               </div>
             </CardContent>
           </Card>
+          )}
 
           {loan.source === "loan" && (
             <Card>
@@ -747,7 +777,7 @@ export default function LoanDetail() {
               {loan.source === "application" && loan.status === "applied" && (
                 canModify ? (
                   <>
-                    <Button className="w-full" onClick={handleApprove} disabled={acting}>
+                    <Button className="w-full" onClick={handleApprove} disabled={acting || approving}>
                       <CheckCircle className="w-4 h-4 mr-2" />
                       Approve Application
                     </Button>
@@ -814,6 +844,13 @@ export default function LoanDetail() {
                 )
               )}
 
+              {loan.source === "loan" && canModify && ["active", "overdue"].includes(loan.status) && restructureData && !restructureData.pending && (
+                <Button className="w-full" variant="outline" onClick={() => setRestructureOpen(true)}>
+                  <Repeat className="w-4 h-4 mr-2" />
+                  Restructure Loan
+                </Button>
+              )}
+
               <Button className="w-full" variant="outline" onClick={handleSendReminder}>
                 <Send className="w-4 h-4 mr-2" />
                 Send Reminder
@@ -845,6 +882,23 @@ export default function LoanDetail() {
             queryClient.invalidateQueries({ queryKey: ["repayment-history", loan.id] });
             queryClient.invalidateQueries({ queryKey: ["loans"] });
           }}
+        />
+      )}
+
+      {approveDialog}
+
+      {loan.source === "loan" && (
+        <ProposeRestructureDialog
+          open={restructureOpen}
+          onOpenChange={setRestructureOpen}
+          loan={{
+            id: loan.id,
+            outstanding_principal: loan.outstanding_principal,
+            outstanding_interest: loan.outstanding_interest,
+            outstanding_penalty: loan.outstanding_penalty,
+            due_date: loan.due_date,
+          }}
+          onProposed={refreshRestructures}
         />
       )}
 

@@ -72,6 +72,7 @@ export default function Loans() {
           dueDate: loan.due_date ? new Date(loan.due_date).toLocaleDateString() : "TBD",
           paidAmount: Math.max(0, Number(loan.total_due) - outstanding),
           totalAmount: Number(loan.total_due),
+          restructured: !!loan.restructured,
         };
       });
       return [...liveLoans, ...applications];

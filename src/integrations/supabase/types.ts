@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "13.0.4"
   }
   public: {
     Tables: {
@@ -91,6 +91,10 @@ export type Database = {
           email: string | null
           id: string
           id_number: string | null
+          loan_limit_override: number | null
+          loan_limit_override_at: string | null
+          loan_limit_override_by: string | null
+          loan_limit_override_reason: string | null
           location: string | null
           mpesa_phone: string | null
           name: string
@@ -107,6 +111,10 @@ export type Database = {
           email?: string | null
           id?: string
           id_number?: string | null
+          loan_limit_override?: number | null
+          loan_limit_override_at?: string | null
+          loan_limit_override_by?: string | null
+          loan_limit_override_reason?: string | null
           location?: string | null
           mpesa_phone?: string | null
           name: string
@@ -123,6 +131,10 @@ export type Database = {
           email?: string | null
           id?: string
           id_number?: string | null
+          loan_limit_override?: number | null
+          loan_limit_override_at?: string | null
+          loan_limit_override_by?: string | null
+          loan_limit_override_reason?: string | null
           location?: string | null
           mpesa_phone?: string | null
           name?: string
@@ -189,6 +201,8 @@ export type Database = {
           id: string
           interest_amount: number
           interest_rate: number
+          limit_override_by: string | null
+          limit_override_reason: string | null
           loan_type: string
           principal: number
           processing_fee: number
@@ -211,6 +225,8 @@ export type Database = {
           id?: string
           interest_amount: number
           interest_rate: number
+          limit_override_by?: string | null
+          limit_override_reason?: string | null
           loan_type: string
           principal: number
           processing_fee: number
@@ -233,6 +249,8 @@ export type Database = {
           id?: string
           interest_amount?: number
           interest_rate?: number
+          limit_override_by?: string | null
+          limit_override_reason?: string | null
           loan_type?: string
           principal?: number
           processing_fee?: number
@@ -248,6 +266,51 @@ export type Database = {
             columns: ["client_id"]
             isOneToOne: false
             referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      loan_installments: {
+        Row: {
+          amount: number
+          created_at: string
+          due_date: string
+          id: string
+          loan_id: string
+          restructure_id: string
+          seq: number
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          due_date: string
+          id?: string
+          loan_id: string
+          restructure_id: string
+          seq: number
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          due_date?: string
+          id?: string
+          loan_id?: string
+          restructure_id?: string
+          seq?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loan_installments_loan_id_fkey"
+            columns: ["loan_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loan_installments_restructure_id_fkey"
+            columns: ["restructure_id"]
+            isOneToOne: false
+            referencedRelation: "loan_restructures"
             referencedColumns: ["id"]
           },
         ]
@@ -285,6 +348,78 @@ export type Database = {
         }
         Relationships: []
       }
+      loan_restructures: {
+        Row: {
+          after_terms: Json | null
+          agreement_notes: string
+          before_terms: Json
+          client_id: string
+          id: string
+          installments: Json | null
+          loan_id: string
+          new_due_date: string | null
+          penalty_waiver: number
+          proposed_at: string
+          proposed_by: string | null
+          restructure_fee: number
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+        }
+        Insert: {
+          after_terms?: Json | null
+          agreement_notes: string
+          before_terms: Json
+          client_id: string
+          id?: string
+          installments?: Json | null
+          loan_id: string
+          new_due_date?: string | null
+          penalty_waiver?: number
+          proposed_at?: string
+          proposed_by?: string | null
+          restructure_fee?: number
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+        }
+        Update: {
+          after_terms?: Json | null
+          agreement_notes?: string
+          before_terms?: Json
+          client_id?: string
+          id?: string
+          installments?: Json | null
+          loan_id?: string
+          new_due_date?: string | null
+          penalty_waiver?: number
+          proposed_at?: string
+          proposed_by?: string | null
+          restructure_fee?: number
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loan_restructures_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loan_restructures_loan_id_fkey"
+            columns: ["loan_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       loans: {
         Row: {
           client_code: string
@@ -301,8 +436,11 @@ export type Database = {
           outstanding_interest: number
           outstanding_penalty: number
           outstanding_principal: number
+          penalty_since_restructure: number
           principal: number
           processing_fee: number
+          restructure_count: number
+          restructured: boolean
           reversal_reason: string | null
           reversed_at: string | null
           reversed_by: string | null
@@ -325,8 +463,11 @@ export type Database = {
           outstanding_interest?: number
           outstanding_penalty?: number
           outstanding_principal?: number
+          penalty_since_restructure?: number
           principal?: number
           processing_fee?: number
+          restructure_count?: number
+          restructured?: boolean
           reversal_reason?: string | null
           reversed_at?: string | null
           reversed_by?: string | null
@@ -349,8 +490,11 @@ export type Database = {
           outstanding_interest?: number
           outstanding_penalty?: number
           outstanding_principal?: number
+          penalty_since_restructure?: number
           principal?: number
           processing_fee?: number
+          restructure_count?: number
+          restructured?: boolean
           reversal_reason?: string | null
           reversed_at?: string | null
           reversed_by?: string | null
@@ -556,9 +700,14 @@ export type Database = {
           penalty_added: number
         }[]
       }
+      approve_loan_restructure: {
+        Args: { _note?: string; _restructure_id: string }
+        Returns: Json
+      }
       can_access_clients: { Args: { _user_id: string }; Returns: boolean }
       can_modify_transactions: { Args: { _user_id: string }; Returns: boolean }
       can_view_transactions: { Args: { _user_id: string }; Returns: boolean }
+      client_loan_limit: { Args: { _client_id: string }; Returns: Json }
       disburse_approved_loan: {
         Args: {
           _application_id: string
@@ -589,6 +738,20 @@ export type Database = {
         Args: { _client_id: string; _user_id: string }
         Returns: boolean
       }
+      loan_installment_schedule: {
+        Args: { _loan_id: string }
+        Returns: {
+          amount: number
+          due_date: string
+          paid: number
+          seq: number
+          status: string
+        }[]
+      }
+      loan_paid_since_restructure: {
+        Args: { _loan_id: string }
+        Returns: number
+      }
       match_clients_by_name: {
         Args: { _limit?: number; _query: string }
         Returns: {
@@ -604,6 +767,17 @@ export type Database = {
         Args: { _client_id: string; _loan_id: string; _transaction_id: string }
         Returns: Json
       }
+      propose_loan_restructure: {
+        Args: {
+          _agreement_notes: string
+          _installments?: Json
+          _loan_id: string
+          _new_due_date?: string
+          _penalty_waiver?: number
+          _restructure_fee?: number
+        }
+        Returns: string
+      }
       record_manual_payment: {
         Args: {
           _amount: number
@@ -615,9 +789,17 @@ export type Database = {
         }
         Returns: string
       }
+      reject_loan_restructure: {
+        Args: { _reason: string; _restructure_id: string }
+        Returns: undefined
+      }
       reverse_loan: {
         Args: { _loan_id: string; _reason: string }
         Returns: string
+      }
+      set_client_loan_limit: {
+        Args: { _client_id: string; _limit: number; _reason: string }
+        Returns: Json
       }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
@@ -755,3 +937,4 @@ export const Constants = {
     },
   },
 } as const
+

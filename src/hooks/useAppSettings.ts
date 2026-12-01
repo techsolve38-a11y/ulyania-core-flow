@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { DEFAULT_LOAN_LIMIT_RULES, type LoanLimitRules } from "@/hooks/useLoanLimit";
 import { supabase } from "@/integrations/supabase/client";
 
 export interface LoanProduct {
@@ -50,6 +51,7 @@ export function useAppSettings() {
   const [fees, setFees] = useState<Fees>(defaultFees);
   const [smsTemplates, setSmsTemplates] = useState<SmsTemplate[]>([]);
   const [smsToggles, setSmsToggles] = useState<SmsToggle[]>([]);
+  const [loanLimitRules, setLoanLimitRules] = useState<LoanLimitRules>(DEFAULT_LOAN_LIMIT_RULES);
 
   const refresh = useCallback(async () => {
     const [productsRes, settingsRes] = await Promise.all([
@@ -78,6 +80,9 @@ export function useAppSettings() {
     if (byKey.fees) setFees(byKey.fees as unknown as Fees);
     if (byKey.sms_templates) setSmsTemplates(byKey.sms_templates as unknown as SmsTemplate[]);
     if (byKey.sms_toggles) setSmsToggles(byKey.sms_toggles as unknown as SmsToggle[]);
+    if (byKey.loan_limits) {
+      setLoanLimitRules({ ...DEFAULT_LOAN_LIMIT_RULES, ...(byKey.loan_limits as unknown as Partial<LoanLimitRules>) });
+    }
   }, []);
 
   useEffect(() => {
@@ -173,6 +178,7 @@ export function useAppSettings() {
     fees,
     smsTemplates,
     smsToggles,
+    loanLimitRules,
     refresh,
     saveSetting,
     saveProducts,

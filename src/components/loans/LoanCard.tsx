@@ -16,6 +16,7 @@ interface LoanCardProps {
     dueDate: string;
     paidAmount: number;
     totalAmount: number;
+    restructured?: boolean;
   };
 }
 
@@ -36,6 +37,9 @@ export function LoanCard({ loan }: LoanCardProps) {
             <span className="text-xs px-2 py-0.5 rounded bg-secondary text-secondary-foreground">
               {loan.type}
             </span>
+            {loan.restructured && (
+              <span className="text-xs px-2 py-0.5 rounded bg-purple-500/10 text-purple-600">Restructured</span>
+            )}
           </div>
           <div className="flex items-center gap-1 text-sm text-muted-foreground mt-1">
             <User className="w-3.5 h-3.5" />
