@@ -10,7 +10,7 @@ export function AuthSync() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") {
         queryClient.clear();
-      } else if (event === "SIGNED_IN" || event === "USER_UPDATED") {
+      } else if (event === "SIGNED_IN" || event === "USER_UPDATED" || event === "INITIAL_SESSION") {
         queryClient.invalidateQueries({ queryKey: CURRENT_USER_KEY });
       }
     });

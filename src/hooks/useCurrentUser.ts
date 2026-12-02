@@ -59,8 +59,10 @@ export function useCurrentUser() {
   const { data, isLoading } = useQuery({
     queryKey: CURRENT_USER_KEY,
     queryFn: loadCurrentUser,
-    staleTime: Infinity,
+    // Keep a found user for the session, but never hold on to "nobody signed in".
+    staleTime: (q) => (q.state.data ? Infinity : 0),
     gcTime: Infinity,
+    refetchInterval: (q) => (q.state.data ? false : 3000),
   });
   return { user: data ?? null, loading: isLoading };
 }
