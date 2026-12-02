@@ -14,6 +14,7 @@ import {
 } from "../_shared/matcher.ts";
 import { callWithFallback, modelList, AI_BUSY_MESSAGE } from "../_shared/ai.ts";
 import { parseByRules, splitMessages } from "../_shared/sms_rules.ts";
+import { isBankStatement, parseBankStatement, type StatementLine } from "../_shared/bank_statement.ts";
 
 const MAX_MESSAGES = 60;
 
@@ -34,6 +35,7 @@ interface Candidate {
   outstanding: number;
   allocation: { penalty: number; interest: number; principal: number; unallocated: number } | null;
   reason: string;
+  confident?: boolean;
 }
 
 const PARSE_PROMPT = `You extract payment data from Kenyan payment notification messages (M-Pesa, Equity, KCB, Co-op, Absa, etc.).
@@ -47,7 +49,7 @@ You get a numbered list of messages. Return ONLY a JSON object {"payments": [...
 - raw_summary: one short sentence describing the transaction
 No commentary. JSON only.`;
 
-type Source = "rules" | "ai" | null;
+type Source = "rules" | "ai" | "statement" | null;
 interface Item {
   index: number;
   text: string;
@@ -116,6 +118,7 @@ async function findCandidates(service: any, parsed: Parsed, text: string): Promi
 
   let matchedClients: any[] = [];
   let matchedBy = "Phone match";
+  let confidentId: string | null = null;
   if (phones.length > 0) {
     const ors = phones.flatMap((p) => [`phone.eq.${p}`, `mpesa_phone.eq.${p}`, `phone.eq.0${p.slice(3)}`, `mpesa_phone.eq.0${p.slice(3)}`]).join(",");
     const { data } = await service.from("clients").select("id, client_code, name, phone, mpesa_phone").or(ors);
@@ -125,16 +128,23 @@ async function findCandidates(service: any, parsed: Parsed, text: string): Promi
       return phones.some((p) => p === np || p === nm);
     });
   }
+  if (matchedClients.length === 1) confidentId = matchedClients[0].id;
   if (matchedClients.length === 0) {
     const tokens = extractNameTokens(parsed.sender_name || text);
     if (tokens.length > 0) {
       const { data } = await service.rpc("match_clients_by_name", { _query: tokens.slice(0, 4).join(" "), _limit: 5 });
       matchedClients = (data || []).filter((c: any) => (c.similarity ?? 0) >= 0.45);
       matchedBy = "Name match — check";
+      // Clear winner: strong match well ahead of the next one.
+      const [top, second] = matchedClients;
+      if (top && top.similarity >= 0.6 && (!second || top.similarity - second.similarity >= 0.15)) {
+        confidentId = top.id;
+        matchedBy = "Name match";
+      }
     }
   }
 
-  await Promise.all(matchedClients.map(async (c) => {
+  await Promise.all(matchedClients.map(async (c: any) => {
     const { data: loans } = await service
       .from("loans")
       .select("id, outstanding_principal, outstanding_interest, outstanding_penalty, status, due_date")
@@ -145,7 +155,7 @@ async function findCandidates(service: any, parsed: Parsed, text: string): Promi
     const list = (loans || []) as any[];
     if (list.length === 0) {
       candidates.push({ client_id: c.id, client_name: c.name, client_code: c.client_code, loan_id: null,
-        outstanding: 0, allocation: null, reason: "No active loan" });
+        outstanding: 0, allocation: null, reason: "No active loan", confident: false });
       return;
     }
     const loan = list.find((l: any) => l.status === "overdue") || list[0];
@@ -153,10 +163,114 @@ async function findCandidates(service: any, parsed: Parsed, text: string): Promi
     candidates.push({
       client_id: c.id, client_name: c.name, client_code: c.client_code, loan_id: loan.id, outstanding,
       allocation: amount > 0 ? allocate(amount, loan) : null,
-      reason: list.length > 1 ? `${matchedBy}; ${list.length} active loans — check` : matchedBy,
+      reason: list.length > 1 ? `${matchedBy}; ${list.length} active loans — check` : (c.id === confidentId ? matchedBy : "Possible name match — check"),
+      confident: c.id === confidentId && list.length === 1,
     });
   }));
-  return candidates;
+  return candidates.sort((a, b) => Number(!!b.confident) - Number(!!a.confident));
+}
+
+/** Reference codes already in the system (stored as provider id, or mentioned in a description). */
+async function knownCodes(service: any, codes: string[]): Promise<Set<string>> {
+  const known = new Set<string>();
+  for (let i = 0; i < codes.length; i += 100) {
+    const chunk = codes.slice(i, i + 100);
+    const { data } = await service.from("transactions").select("provider_transaction_id").in("provider_transaction_id", chunk);
+    for (const d of data || []) known.add(String(d.provider_transaction_id).toUpperCase());
+    const { data: byDesc } = await service.from("transactions").select("description")
+      .or(chunk.map((c) => `description.ilike.%${c}%`).join(","));
+    for (const d of byDesc || []) for (const c of chunk) if ((d.description || "").toUpperCase().includes(c)) known.add(c);
+  }
+  return known;
+}
+
+const addDays = (iso: string, n: number) => {
+  const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
+};
+
+interface OtherLine extends StatementLine {
+  status: "recorded" | "new" | "not_found" | "review";
+  note: string | null;
+  expense_receipt?: string;
+}
+
+/** Bank statement CSV: client payments become review items; payouts and charges are checked against records. */
+async function handleStatement(service: any, csv: string): Promise<Response> {
+  if (csv.length > 2_000_000) return json({ error: "Statement file is too large" }, 400);
+  if (!isBankStatement(csv)) return json({ error: "This isn't the bank statement export (expected columns: Transaction Details, Transaction Ref, Value Date, Credit, Debit, Balance)." }, 400);
+  let lines: StatementLine[];
+  try { lines = parseBankStatement(csv); } catch (e) { return json({ error: e instanceof Error ? e.message : "Couldn't read the statement" }, 400); }
+  if (lines.length === 0) return json({ error: "No transactions found in the statement" }, 400);
+
+  // Client payments → same review items as pasted SMS.
+  const payments = lines.filter((l) => l.kind === "payment");
+  const items: Item[] = payments.map((l, index) => ({
+    index,
+    text: l.details,
+    source: "statement",
+    error: null,
+    duplicate: null,
+    candidates: [],
+    parsed: {
+      amount: l.credit,
+      phone: null,
+      sender_name: l.payer_name,
+      mpesa_code: l.mpesa_code,
+      transaction_date: `${l.date}T12:00:00`,
+      raw_summary: `KES ${l.credit.toLocaleString("en-KE")} from ${l.payer_name ?? "unknown payer"} (bank statement ${l.ref})`,
+    },
+  }));
+  const known = await knownCodes(service, [...new Set(payments.map((l) => l.mpesa_code!))]);
+  const seen = new Set<string>();
+  for (const it of items) {
+    const c = it.parsed!.mpesa_code!;
+    if (known.has(c)) it.duplicate = "already_recorded";
+    else if (seen.has(c)) it.duplicate = "repeated_in_paste";
+    seen.add(c);
+  }
+  await Promise.all(items.map(async (it) => {
+    if (!it.duplicate) it.candidates = await findCandidates(service, it.parsed!, it.parsed!.sender_name ?? "");
+  }));
+
+  // Payouts: a loan disbursed to that phone for that amount within ±5 days, or a disbursement entry.
+  const others: OtherLine[] = [];
+  const usedLoans = new Set<string>();
+  for (const l of lines.filter((x) => x.kind !== "payment")) {
+    if (l.kind === "payout") {
+      const local = l.phone ? "0" + l.phone.slice(3) : null;
+      const { data: clients } = l.phone
+        ? await service.from("clients").select("id, name, client_code")
+            .or(`phone.eq.${l.phone},mpesa_phone.eq.${l.phone},phone.eq.${local},mpesa_phone.eq.${local}`)
+        : { data: [] };
+      let note: string | null = null, status: OtherLine["status"] = "not_found";
+      for (const c of clients || []) {
+        const { data: loans } = await service.from("loans").select("id, principal, disbursed_at")
+          .eq("client_id", c.id).gte("disbursed_at", addDays(l.date, -5)).lte("disbursed_at", addDays(l.date, 6));
+        const hit = (loans || []).find((ln: any) => !usedLoans.has(ln.id) && Math.abs(Number(ln.principal) - l.debit) < 1);
+        if (hit) { usedLoans.add(hit.id); status = "recorded"; note = `Loan to ${c.name} (${c.client_code})`; break; }
+        note = `Paid to ${c.name} (${c.client_code}) — no matching loan disbursement found`;
+      }
+      if (status === "not_found" && !note) note = l.phone ? "Phone not linked to any client" : null;
+      others.push({ ...l, status, note });
+    } else if (l.kind === "charge") {
+      const receipt = `BANKCHG-${l.ref}`;
+      const { data: ex } = await service.from("expenses").select("id").eq("receipt_number", receipt).limit(1);
+      others.push({ ...l, status: ex && ex.length ? "recorded" : "new", note: null, expense_receipt: receipt });
+    } else {
+      others.push({ ...l, status: "review", note: "Not a client payment, payout or bank charge — check by hand" });
+    }
+  }
+
+  return json({
+    items,
+    statement: {
+      from: lines[0].date,
+      to: lines[lines.length - 1].date,
+      total_credit: lines.reduce((s, l) => s + l.credit, 0),
+      total_debit: lines.reduce((s, l) => s + l.debit, 0),
+      others,
+    },
+  });
 }
 
 Deno.serve(async (req) => {
@@ -200,6 +314,7 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json();
+    if (typeof body?.csv === "string") return await handleStatement(service, body.csv);
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     if (text.length < 10 || text.length > 30000) {
       return json({ error: "Paste between 10 and 30,000 characters" }, 400);

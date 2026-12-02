@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Sparkles, MessageSquareText, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
+import { Loader2, Sparkles, MessageSquareText, CheckCircle2, AlertTriangle, XCircle, FileSpreadsheet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -28,16 +28,39 @@ interface Candidate {
   loan_id: string | null;
   outstanding: number;
   reason: string;
+  confident?: boolean;
 }
 
 interface ServerItem {
   index: number;
   text: string;
   parsed: Parsed | null;
-  source: "rules" | "ai" | null;
+  source: "rules" | "ai" | "statement" | null;
   error: string | null;
   duplicate: "already_recorded" | "repeated_in_paste" | null;
   candidates: Candidate[];
+}
+
+interface StatementOther {
+  kind: "payout" | "charge" | "other_credit" | "other_debit";
+  details: string;
+  ref: string;
+  date: string;
+  credit: number;
+  debit: number;
+  phone: string | null;
+  channel: string | null;
+  status: "recorded" | "new" | "not_found" | "review";
+  note: string | null;
+  expense_receipt?: string;
+}
+
+interface StatementInfo {
+  from: string;
+  to: string;
+  total_credit: number;
+  total_debit: number;
+  others: StatementOther[];
 }
 
 interface LoanOpt {
@@ -81,8 +104,13 @@ function fmtWhen(raw: string | null) {
   return d.toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Nairobi" });
 }
 
-// ai=false: fast pass, known formats only; other messages come back with error "needs_ai".
+// Pasted text: ai=false is a fast pass (known formats only; others come back with error "needs_ai").
+// Bank statement: pass { csv }.
 async function callParser(text: string, ai: boolean): Promise<ServerItem[]> {
+  return (await callReader({ text, ai })).items;
+}
+
+async function callReader(payload: Record<string, unknown>): Promise<{ items: ServerItem[]; statement?: StatementInfo }> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) {
     window.location.assign("/auth");
@@ -97,7 +125,7 @@ async function callParser(text: string, ai: boolean): Promise<ServerItem[]> {
         apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ text, ai }),
+      body: JSON.stringify(payload),
     });
   } catch {
     throw new Error("The payment reader could not be reached. Check your connection and try again.");
@@ -110,7 +138,7 @@ async function callParser(text: string, ai: boolean): Promise<ServerItem[]> {
   }
   if (res.status === 403) throw new Error("Only admin and back-office users can post payments.");
   if (!res.ok) throw new Error(body?.error || `Reading payments failed (${res.status}). Please try again.`);
-  return (body?.items ?? []) as ServerItem[];
+  return { items: (body?.items ?? []) as ServerItem[], statement: body?.statement as StatementInfo | undefined };
 }
 
 export function PastePaymentDialog({ trigger, onPosted }: Props) {
@@ -120,6 +148,8 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [posting, setPosting] = useState(false);
   const [loansByClient, setLoansByClient] = useState<Record<string, LoanOpt[]>>({});
+  const [statement, setStatement] = useState<StatementInfo | null>(null);
+  const [recordCharges, setRecordCharges] = useState(true);
 
   // All clients, for picking one by hand (cached across opens).
   const { data: clients = [] } = useQuery({
@@ -134,7 +164,7 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
   });
 
   useEffect(() => {
-    if (!open) { setText(""); setRows(null); setLoansByClient({}); }
+    if (!open) { setText(""); setRows(null); setLoansByClient({}); setStatement(null); }
   }, [open]);
 
   const loadLoans = async (clientId: string): Promise<LoanOpt[]> => {
@@ -159,14 +189,16 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
 
   const toRow = (it: ServerItem): Row => {
     const usable = it.candidates.filter((c) => c.loan_id);
-    const pick = usable.length === 1 ? usable[0] : it.candidates.length === 1 ? it.candidates[0] : null;
+    const sure = usable.filter((c) => c.confident);
+    const pick = sure.length === 1 ? sure[0] : usable.length === 1 ? usable[0] : it.candidates.length === 1 ? it.candidates[0] : null;
     if (pick?.client_id) loadLoans(pick.client_id);
     return {
       ...it,
       clientId: pick?.client_id ?? null,
       loanId: pick?.loan_id ?? null,
       amount: Number(it.parsed?.amount || 0),
-      selected: !it.duplicate && !!pick?.loan_id && !!it.parsed?.amount,
+      // Ticked only when the match is clear (a phone match, or a strong unique name match).
+      selected: !it.duplicate && !!pick?.loan_id && pick?.confident !== false && !!it.parsed?.amount,
       status: "ready",
       message: null,
     };
@@ -211,6 +243,25 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
     }
   };
 
+  const handleStatementFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { toast.error("Statement file is larger than 2 MB"); return; }
+    setReading(true);
+    try {
+      const res = await callReader({ csv: await file.text() });
+      setStatement(res.statement ?? null);
+      setRows(res.items.map(toRow));
+      const dup = res.items.filter((i) => i.duplicate).length;
+      toast.success(`${res.items.length} client payments found${dup ? `, ${dup} already recorded` : ""}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't read the statement");
+    } finally {
+      setReading(false);
+    }
+  };
+
   const chooseClient = async (i: number, clientId: string) => {
     update(i, { clientId, loanId: null });
     const list = await loadLoans(clientId);
@@ -218,8 +269,12 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
   };
 
   const toPost = useMemo(() => (rows ?? []).filter((r) => r.selected && r.status !== "posted"), [rows]);
+  const newCharges = (statement?.others ?? []).filter((o) => o.kind === "charge" && o.status === "new");
+  const chargesTotal = newCharges.reduce((s, o) => s + o.debit, 0);
+  const willRecordCharges = recordCharges && newCharges.length > 0;
   const totalToPost = toPost.reduce((s, r) => s + r.amount, 0);
-  const allDone = !!rows && rows.length > 0 && rows.every((r) => r.status === "posted" || !r.selected);
+  const allDone = !!rows && rows.every((r) => r.status === "posted" || !r.selected) && !willRecordCharges
+    && (rows.length > 0 || !!statement);
 
   const handlePostAll = async () => {
     if (!rows) return;
@@ -227,6 +282,25 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
     if (invalid) { toast.error("Each ticked payment needs a client, a loan and an amount"); return; }
     setPosting(true);
     let ok = 0, failed = 0;
+    let chargesOk = 0;
+    if (willRecordCharges) {
+      const { data: { user } } = await supabase.auth.getUser();
+      const { error } = await supabase.from("expenses").insert(newCharges.map((c) => ({
+        expense_date: `${c.date}T12:00:00+03:00`,
+        category: "Bank Charges",
+        description: `${c.details} (statement ref ${c.ref})`,
+        amount: c.debit,
+        payment_method: "Bank Transfer",
+        receipt_number: c.expense_receipt,
+        notes: "Imported from bank statement",
+        created_by: user?.id ?? null,
+      })));
+      if (error) toast.error(`Bank charges not recorded: ${error.message}`);
+      else {
+        chargesOk = newCharges.length;
+        setStatement((st) => st && { ...st, others: st.others.map((o) => (o.kind === "charge" && o.status === "new" ? { ...o, status: "recorded" } : o)) });
+      }
+    }
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       if (!r.selected || r.status === "posted") continue;
@@ -256,8 +330,9 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
     setPosting(false);
     setLoansByClient({}); // balances changed
     if (ok) onPosted?.();
-    if (failed) toast.error(`${ok} posted, ${failed} failed — see the list`);
-    else toast.success(`${ok} payment${ok === 1 ? "" : "s"} posted`);
+    const chargesMsg = chargesOk ? ` and ${chargesOk} bank charge${chargesOk === 1 ? "" : "s"} recorded` : "";
+    if (failed) toast.error(`${ok} posted${chargesMsg}, ${failed} failed — see the list`);
+    else toast.success(`${ok} payment${ok === 1 ? "" : "s"} posted${chargesMsg}`);
   };
 
   return (
@@ -277,8 +352,8 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
             Paste Payments
           </DialogTitle>
           <DialogDescription>
-            Paste one or many payment messages at once. Each one is matched to a client's loan for you to check, then
-            post them all together.
+            Paste payment messages, or upload the bank statement. Payments already recorded are skipped; the rest are
+            matched to clients' loans for you to check, then posted together.
           </DialogDescription>
         </DialogHeader>
 
@@ -292,7 +367,13 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
               disabled={reading}
               autoFocus
             />
-            <div className="flex justify-end">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2">
+              <label className={cn("inline-flex", reading && "pointer-events-none opacity-50")}>
+                <input type="file" accept=".csv,text/csv" className="hidden" onChange={handleStatementFile} disabled={reading} />
+                <span className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm cursor-pointer hover:bg-muted">
+                  <FileSpreadsheet className="w-4 h-4" /> Upload bank statement (CSV)
+                </span>
+              </label>
               <Button onClick={handleRead} disabled={reading || !text.trim()}>
                 {reading && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
                 Read payments
@@ -301,6 +382,19 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
           </div>
         ) : (
           <div className="space-y-3">
+            {statement && (
+              <div className="rounded-md bg-muted/50 p-3 text-sm">
+                <p className="font-medium">
+                  Bank statement {new Date(statement.from).toLocaleDateString()} – {new Date(statement.to).toLocaleDateString()}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {rows.length} client payments ({rows.filter((r) => r.duplicate).length} already recorded) · money in {kes(statement.total_credit)} · money out {kes(statement.total_debit)}
+                </p>
+              </div>
+            )}
+            {statement && rows.length > 0 && rows.every((r) => r.duplicate) && (
+              <p className="text-sm text-muted-foreground">Every client payment on this statement is already recorded.</p>
+            )}
             {rows.map((r, i) => {
               const loans = r.clientId ? loansByClient[r.clientId] : undefined;
               const locked = r.status === "posted" || r.status === "posting" || posting;
@@ -325,7 +419,11 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
                     <div className="flex-1 min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2 text-sm">
                         <span className="font-semibold">{r.parsed?.amount ? kes(r.parsed.amount) : "Amount?"}</span>
-                        <span className="text-muted-foreground">{fmtWhen(r.parsed?.transaction_date ?? null)}</span>
+                        <span className="text-muted-foreground">
+                          {r.source === "statement" && r.parsed?.transaction_date
+                            ? new Date(`${r.parsed.transaction_date.slice(0, 10)}T12:00:00+03:00`).toLocaleDateString("en-KE", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" })
+                            : fmtWhen(r.parsed?.transaction_date ?? null)}
+                        </span>
                         {r.parsed?.mpesa_code && <span className="font-mono text-xs text-muted-foreground">{r.parsed.mpesa_code}</span>}
                         <span className="truncate">{r.parsed?.sender_name ?? r.parsed?.phone ?? ""}</span>
                         {r.source === "ai" && <Badge variant="outline" className="text-[10px]">read by AI — check</Badge>}
@@ -390,8 +488,10 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
                       {r.status === "failed" && r.message && (
                         <p className="text-xs text-destructive">{r.message}</p>
                       )}
-                      {!r.clientId && r.parsed && !r.duplicate && r.status !== "posted" && (
-                        <p className="text-xs text-warning">No client matched — pick one.</p>
+                      {(!r.clientId || (!r.selected && r.candidates.length > 0 && !r.candidates.some((c) => c.confident))) && r.parsed && !r.duplicate && r.status !== "posted" && r.status !== "failed" && (
+                        <p className="text-xs text-warning">
+                          {r.candidates.length > 1 ? "Several possible clients — pick the right one." : r.candidates.length === 1 ? "Possible match — check, then tick." : "No client matched — pick one."}
+                        </p>
                       )}
                     </div>
                     {r.status === "posting" && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
@@ -399,19 +499,59 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
                 </div>
               );
             })}
+
+            {statement && statement.others.length > 0 && (
+              <div className="space-y-2 pt-2">
+                <p className="text-sm font-medium">Other statement lines</p>
+                {statement.others.filter((o) => o.kind === "payout").map((o, k) => (
+                  <div key={`p${k}`} className="flex items-start justify-between gap-2 rounded-md border px-3 py-2 text-xs">
+                    <div className="min-w-0">
+                      <p>
+                        <span className="font-medium">Payout {kes(o.debit)}</span> · {new Date(o.date).toLocaleDateString()} · {o.channel}
+                      </p>
+                      {o.note && <p className="text-muted-foreground truncate">{o.note}</p>}
+                    </div>
+                    {o.status === "recorded"
+                      ? <Badge variant="secondary" className="shrink-0">Loan recorded</Badge>
+                      : <Badge variant="outline" className="shrink-0 border-warning text-warning">Not in system — check</Badge>}
+                  </div>
+                ))}
+                {statement.others.some((o) => o.kind === "charge") && (
+                  <label className="flex items-center gap-2 rounded-md border px-3 py-2 text-xs">
+                    <Checkbox
+                      checked={willRecordCharges}
+                      disabled={newCharges.length === 0 || posting}
+                      onCheckedChange={(v) => setRecordCharges(!!v)}
+                    />
+                    <span>
+                      {newCharges.length > 0
+                        ? <>Record {newCharges.length} bank charge{newCharges.length === 1 ? "" : "s"} ({kes(chargesTotal)}) under Expenses → Bank Charges</>
+                        : "Bank charges on this statement are already recorded"}
+                    </span>
+                  </label>
+                )}
+                {statement.others.filter((o) => o.kind === "other_credit" || o.kind === "other_debit").map((o, k) => (
+                  <div key={`o${k}`} className="rounded-md border px-3 py-2 text-xs">
+                    <span className="font-medium">{o.credit ? `In ${kes(o.credit)}` : `Out ${kes(o.debit)}`}</span> · {o.details} — check by hand
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
         <DialogFooter className="gap-2 sm:gap-0">
           {rows ? (
             <>
-              <Button variant="outline" onClick={() => { setRows(null); setText(""); }} disabled={posting}>
+              <Button variant="outline" onClick={() => { setRows(null); setText(""); setStatement(null); }} disabled={posting}>
                 Paste more
               </Button>
               {!allDone && (
-                <Button onClick={handlePostAll} disabled={posting || toPost.length === 0}>
+                <Button onClick={handlePostAll} disabled={posting || (toPost.length === 0 && !willRecordCharges)}>
                   {posting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
-                  Post {toPost.length} payment{toPost.length === 1 ? "" : "s"} ({kes(totalToPost)})
+                  {toPost.length > 0 || !willRecordCharges
+                    ? `Post ${toPost.length} payment${toPost.length === 1 ? "" : "s"} (${kes(totalToPost)})${willRecordCharges ? " + charges" : ""}`
+                    : `Record ${newCharges.length} bank charges`}
                 </Button>
               )}
               {allDone && <Button onClick={() => setOpen(false)}>Done</Button>}
