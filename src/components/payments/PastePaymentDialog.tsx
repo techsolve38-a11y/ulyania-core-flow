@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -150,6 +150,8 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
   const [loansByClient, setLoansByClient] = useState<Record<string, LoanOpt[]>>({});
   const [statement, setStatement] = useState<StatementInfo | null>(null);
   const [recordCharges, setRecordCharges] = useState(true);
+  const [result, setResult] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
   // All clients, for picking one by hand (cached across opens).
   const { data: clients = [] } = useQuery({
@@ -164,7 +166,7 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
   });
 
   useEffect(() => {
-    if (!open) { setText(""); setRows(null); setLoansByClient({}); setStatement(null); }
+    if (!open) { setText(""); setRows(null); setLoansByClient({}); setStatement(null); setResult(null); }
   }, [open]);
 
   const loadLoans = async (clientId: string): Promise<LoanOpt[]> => {
@@ -265,7 +267,13 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
   const chooseClient = async (i: number, clientId: string) => {
     update(i, { clientId, loanId: null });
     const list = await loadLoans(clientId);
-    update(i, { clientId, loanId: list[0]?.id ?? null, selected: !!list[0] && !!rows?.[i]?.amount && !rows?.[i]?.duplicate });
+    update(i, {
+      clientId,
+      loanId: list[0]?.id ?? null,
+      selected: !!list[0] && !!rows?.[i]?.amount && !rows?.[i]?.duplicate,
+      status: list[0] ? "ready" : "failed",
+      message: list[0] ? null : "This client has no active loan — pick another client, or record it from the client's page",
+    });
   };
 
   const toPost = useMemo(() => (rows ?? []).filter((r) => r.selected && r.status !== "posted"), [rows]);
@@ -278,10 +286,9 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
 
   const handlePostAll = async () => {
     if (!rows) return;
-    const invalid = toPost.find((r) => !r.loanId || !(r.amount > 0));
-    if (invalid) { toast.error("Each ticked payment needs a client, a loan and an amount"); return; }
     setPosting(true);
-    let ok = 0, failed = 0;
+    setResult(null);
+    let ok = 0, failed = 0, skipped = 0;
     let chargesOk = 0;
     if (willRecordCharges) {
       const { data: { user } } = await supabase.auth.getUser();
@@ -304,6 +311,12 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       if (!r.selected || r.status === "posted") continue;
+      // An incomplete row never blocks the others: flag it and carry on.
+      if (!r.loanId || !(r.amount > 0)) {
+        skipped++;
+        update(i, { status: "failed", selected: false, message: "Pick a client and loan, and check the amount, then post again" });
+        continue;
+      }
       update(i, { status: "posting", message: null });
       const p = r.parsed;
       const parts: string[] = [];
@@ -329,10 +342,21 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
     }
     setPosting(false);
     setLoansByClient({}); // balances changed
-    if (ok) onPosted?.();
-    const chargesMsg = chargesOk ? ` and ${chargesOk} bank charge${chargesOk === 1 ? "" : "s"} recorded` : "";
-    if (failed) toast.error(`${ok} posted${chargesMsg}, ${failed} failed — see the list`);
-    else toast.success(`${ok} payment${ok === 1 ? "" : "s"} posted${chargesMsg}`);
+    if (ok || chargesOk) {
+      onPosted?.();
+      // Refresh every page's data (loans, clients, dashboard, ledger) so the new payments show.
+      queryClient.invalidateQueries();
+    }
+    const parts = [
+      `${ok} payment${ok === 1 ? "" : "s"} posted`,
+      chargesOk ? `${chargesOk} bank charge${chargesOk === 1 ? "" : "s"} recorded` : "",
+      failed ? `${failed} failed` : "",
+      skipped ? `${skipped} need a client/loan` : "",
+    ].filter(Boolean);
+    const summary = parts.join(" · ");
+    setResult(summary);
+    if (failed || skipped) toast.warning(`${summary} — see the list`);
+    else toast.success(summary);
   };
 
   return (
@@ -345,7 +369,7 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-3xl max-h-[92vh] overflow-y-auto">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-primary" />
@@ -382,6 +406,12 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
           </div>
         ) : (
           <div className="space-y-3">
+            {result && (
+              <div className="rounded-md border border-success/40 bg-success/5 p-3 text-sm flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
+                <span>{result}. Loan balances and client pages are updated.</span>
+              </div>
+            )}
             {statement && (
               <div className="rounded-md bg-muted/50 p-3 text-sm">
                 <p className="font-medium">
@@ -412,11 +442,11 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
                     <Checkbox
                       className="mt-1"
                       checked={r.selected}
-                      disabled={locked || !r.parsed}
-                      onCheckedChange={(v) => update(i, { selected: !!v })}
+                      disabled={locked || !r.parsed || !!r.duplicate || !r.loanId || !(r.amount > 0)}
+                      onCheckedChange={(v) => update(i, { selected: !!v, status: r.status === "failed" ? "ready" : r.status, message: null })}
                       aria-label="Post this payment"
                     />
-                    <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex-1 min-w-0 space-y-1 break-words">
                       <div className="flex flex-wrap items-center gap-2 text-sm">
                         <span className="font-semibold">{r.parsed?.amount ? kes(r.parsed.amount) : "Amount?"}</span>
                         <span className="text-muted-foreground">
@@ -460,7 +490,7 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
                               ))}
                             </SelectContent>
                           </Select>
-                          <Select value={r.loanId ?? ""} onValueChange={(v) => update(i, { loanId: v })} disabled={locked || !r.clientId}>
+                          <Select value={r.loanId ?? ""} onValueChange={(v) => update(i, { loanId: v, selected: r.amount > 0, status: "ready", message: null })} disabled={locked || !r.clientId}>
                             <SelectTrigger className="h-8 text-xs">
                               <SelectValue placeholder={r.clientId ? (loans && loans.length === 0 ? "No active loan" : "Pick loan") : "Loan"} />
                             </SelectTrigger>
@@ -540,10 +570,10 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
           </div>
         )}
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter className="gap-2 sm:gap-0 sticky bottom-0 -mx-4 -mb-4 px-4 sm:-mx-6 sm:-mb-6 sm:px-6 py-3 bg-background border-t">
           {rows ? (
             <>
-              <Button variant="outline" onClick={() => { setRows(null); setText(""); setStatement(null); }} disabled={posting}>
+              <Button variant="outline" onClick={() => { setRows(null); setText(""); setStatement(null); setResult(null); }} disabled={posting}>
                 Paste more
               </Button>
               {!allDone && (
