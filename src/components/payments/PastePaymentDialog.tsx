@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Sparkles, MessageSquareText } from "lucide-react";
+import { Loader2, Sparkles, MessageSquareText, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 interface Parsed {
   amount: number | null;
@@ -25,17 +27,34 @@ interface Candidate {
   client_code: string;
   loan_id: string | null;
   outstanding: number;
-  allocation: { penalty: number; interest: number; principal: number; unallocated: number } | null;
   reason: string;
 }
 
-interface ClientOpt { id: string; name: string; client_code: string; }
+interface ServerItem {
+  index: number;
+  text: string;
+  parsed: Parsed | null;
+  source: "rules" | "ai" | null;
+  error: string | null;
+  duplicate: "already_recorded" | "repeated_in_paste" | null;
+  candidates: Candidate[];
+}
+
 interface LoanOpt {
   id: string;
-  outstanding_principal: number;
-  outstanding_interest: number;
-  outstanding_penalty: number;
+  outstanding: number;
   status: string;
+}
+
+type RowStatus = "ready" | "posting" | "posted" | "failed";
+
+interface Row extends ServerItem {
+  clientId: string | null;
+  loanId: string | null;
+  amount: number;
+  selected: boolean;
+  status: RowStatus;
+  message: string | null;
 }
 
 interface Props {
@@ -43,226 +62,206 @@ interface Props {
   onPosted?: () => void;
 }
 
-function getFunctionErrorMessage(status: number, body: unknown) {
-  const message = body && typeof body === "object" && "error" in body && typeof body.error === "string"
-    ? body.error
-    : null;
+const kes = (n: number) => `KES ${Number(n || 0).toLocaleString("en-KE", { maximumFractionDigits: 2 })}`;
 
-  if (status === 401) return "Your session has expired. Please sign in again.";
-  if (status === 403) return "Only administrators and back-office users can parse payments.";
-  if (status === 402) return message || "AI credits are exhausted. Add credits and try again.";
-  if (status === 429) return message || "Too many requests. Please wait briefly and try again.";
-  return message || `Payment parsing failed (${status}). Please try again.`;
+// Parsed dates are Kenyan clock time without a zone: store the true instant (UTC+3),
+// and never in the future (small clock differences).
+function toInstant(raw: string | null | undefined): string {
+  if (!raw) return new Date().toISOString();
+  let s = raw.trim();
+  if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(s)) s = `${s}+03:00`;
+  const d = new Date(s);
+  if (isNaN(d.getTime())) return new Date().toISOString();
+  return (d.getTime() > Date.now() ? new Date() : d).toISOString();
+}
+
+function fmtWhen(raw: string | null) {
+  if (!raw) return "No date";
+  const d = new Date(toInstant(raw));
+  return d.toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Nairobi" });
+}
+
+// ai=false: fast pass, known formats only; other messages come back with error "needs_ai".
+async function callParser(text: string, ai: boolean): Promise<ServerItem[]> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token) {
+    window.location.assign("/auth");
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+  let res: Response;
+  try {
+    res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/parse-payment-sms`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ text, ai }),
+    });
+  } catch {
+    throw new Error("The payment reader could not be reached. Check your connection and try again.");
+  }
+  const body = await res.json().catch(() => null);
+  if (res.status === 401) {
+    await supabase.auth.signOut({ scope: "local" });
+    window.location.assign("/auth");
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+  if (res.status === 403) throw new Error("Only admin and back-office users can post payments.");
+  if (!res.ok) throw new Error(body?.error || `Reading payments failed (${res.status}). Please try again.`);
+  return (body?.items ?? []) as ServerItem[];
 }
 
 export function PastePaymentDialog({ trigger, onPosted }: Props) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
-  const [parsing, setParsing] = useState(false);
-  const [parsed, setParsed] = useState<Parsed | null>(null);
-  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [reading, setReading] = useState(false);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [posting, setPosting] = useState(false);
+  const [loansByClient, setLoansByClient] = useState<Record<string, LoanOpt[]>>({});
 
-  const [clients, setClients] = useState<ClientOpt[]>([]);
-  const [clientId, setClientId] = useState<string | null>(null);
-  const [loans, setLoans] = useState<LoanOpt[]>([]);
-  const [loanId, setLoanId] = useState<string | null>(null);
-  const [amount, setAmount] = useState<number>(0);
-  const [allocation, setAllocation] = useState({ penalty: 0, interest: 0, principal: 0 });
-  const [submitting, setSubmitting] = useState(false);
+  // All clients, for picking one by hand (cached across opens).
+  const { data: clients = [] } = useQuery({
+    queryKey: ["clients-basic"],
+    enabled: open,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("clients").select("id, name, client_code").order("name");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
 
-  const reset = () => {
-    setText(""); setParsed(null); setCandidates([]);
-    setClientId(null); setLoanId(null); setLoans([]);
-    setAmount(0); setAllocation({ penalty: 0, interest: 0, principal: 0 });
-  };
-
-  useEffect(() => { if (!open) reset(); }, [open]);
-
-  // Lazy-load client list once parsed (so manual pick works)
   useEffect(() => {
-    if (!parsed) return;
-    supabase.from("clients").select("id, name, client_code").order("name").then(({ data, error }) => {
-      if (error) { toast.error("Could not load clients"); return; }
-      setClients((data || []) as ClientOpt[]);
-    });
-  }, [parsed]);
+    if (!open) { setText(""); setRows(null); setLoansByClient({}); }
+  }, [open]);
 
-  // Load loans whenever client changes
-  useEffect(() => {
-    if (!clientId) { setLoans([]); return; }
-    supabase.from("loans")
-      .select("id, outstanding_principal, outstanding_interest, outstanding_penalty, status")
+  const loadLoans = async (clientId: string): Promise<LoanOpt[]> => {
+    if (loansByClient[clientId]) return loansByClient[clientId];
+    const { data, error } = await supabase.from("loans")
+      .select("id, outstanding_principal, outstanding_interest, outstanding_penalty, status, due_date")
       .eq("client_id", clientId)
       .in("status", ["active", "overdue"])
-      .order("due_date", { ascending: true })
-      .then(({ data, error }) => {
-        if (error) { toast.error("Could not load this client's loans"); setLoans([]); return; }
-        const list = (data || []) as LoanOpt[];
-        setLoans(list);
-        if (list.length === 1 && !loanId) setLoanId(list[0].id);
-      });
-  }, [clientId]);
+      .order("due_date", { ascending: true });
+    if (error) { toast.error("Could not load this client's loans"); return []; }
+    const list = (data ?? []).map((l) => ({
+      id: l.id,
+      status: l.status,
+      outstanding: Number(l.outstanding_principal || 0) + Number(l.outstanding_interest || 0) + Number(l.outstanding_penalty || 0),
+    })).sort((a, b) => (a.status === "overdue" ? -1 : 0) - (b.status === "overdue" ? -1 : 0));
+    setLoansByClient((m) => ({ ...m, [clientId]: list }));
+    return list;
+  };
 
-  // Recompute strict P/I/P allocation when loan or amount changes
-  useEffect(() => {
-    const loan = loans.find((l) => l.id === loanId);
-    if (!loan) return;
-    let remaining = amount;
-    const penalty = Math.min(remaining, Number(loan.outstanding_penalty)); remaining -= penalty;
-    const interest = Math.min(remaining, Number(loan.outstanding_interest)); remaining -= interest;
-    const principal = Math.min(remaining, Number(loan.outstanding_principal));
-    setAllocation({ penalty, interest, principal });
-  }, [loanId, amount, loans]);
+  const update = (i: number, patch: Partial<Row>) =>
+    setRows((rs) => rs && rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
-  const handleParse = async () => {
-    if (text.trim().length < 10) { toast.error("Paste a longer message"); return; }
-    setParsing(true);
+  const toRow = (it: ServerItem): Row => {
+    const usable = it.candidates.filter((c) => c.loan_id);
+    const pick = usable.length === 1 ? usable[0] : it.candidates.length === 1 ? it.candidates[0] : null;
+    if (pick?.client_id) loadLoans(pick.client_id);
+    return {
+      ...it,
+      clientId: pick?.client_id ?? null,
+      loanId: pick?.loan_id ?? null,
+      amount: Number(it.parsed?.amount || 0),
+      selected: !it.duplicate && !!pick?.loan_id && !!it.parsed?.amount,
+      status: "ready",
+      message: null,
+    };
+  };
+
+  const handleRead = async () => {
+    if (text.trim().length < 10) { toast.error("Paste at least one payment message"); return; }
+    setReading(true);
+    let first: Row[];
     try {
-      // Validate the saved session before invoking the protected function. A stale
-      // refresh token otherwise surfaces as the misleading "Failed to send" error.
-      const { data: authData, error: authError } = await supabase.auth.getUser();
-      if (authError || !authData.user) {
-        await supabase.auth.signOut({ scope: "local" });
-        toast.error("Your session has expired. Please sign in again.");
-        window.location.assign("/auth");
-        return;
-      }
-
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      const accessToken = sessionData.session?.access_token;
-      if (sessionError || !accessToken) {
-        await supabase.auth.signOut({ scope: "local" });
-        toast.error("Your session has expired. Please sign in again.");
-        window.location.assign("/auth");
-        return;
-      }
-
-      const functionUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/parse-payment-sms`;
-      let response: Response;
-      try {
-        response = await fetch(functionUrl, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ text: text.trim() }),
-        });
-      } catch {
-        throw new Error("The payment parser could not be reached. Check your connection and try again.");
-      }
-
-      let responseBody: unknown = null;
-      try {
-        responseBody = await response.json();
-      } catch {
-        responseBody = null;
-      }
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          await supabase.auth.signOut({ scope: "local" });
-          toast.error("Your session has expired. Please sign in again.");
-          window.location.assign("/auth");
-          return;
-        }
-        throw new Error(getFunctionErrorMessage(response.status, responseBody));
-      }
-
-      if (!responseBody || typeof responseBody !== "object" || !("parsed" in responseBody)) {
-        throw new Error("The payment parser returned an invalid response. Please try again.");
-      }
-
-      const res = responseBody as { parsed: Parsed; candidates?: Candidate[] };
-      setParsed(res.parsed);
-      setCandidates(res.candidates || []);
-      setAmount(Number(res.parsed.amount || 0));
-
-      // Auto-pick if exactly one candidate with a loan
-      const usable = (res.candidates || []).filter((c) => c.loan_id);
-      if (usable.length === 1) {
-        setClientId(usable[0].client_id);
-        setLoanId(usable[0].loan_id);
-        if (usable[0].allocation) {
-          setAllocation({
-            penalty: usable[0].allocation.penalty,
-            interest: usable[0].allocation.interest,
-            principal: usable[0].allocation.principal,
-          });
-        }
-      } else if (res.candidates?.length === 1) {
-        setClientId(res.candidates[0].client_id);
-      }
-
-      if (!res.parsed.amount) {
-        toast.warning("Couldn't read an amount — please enter it manually");
-      }
-    } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : "Failed to parse message");
+      const items = await callParser(text.trim(), false);
+      if (items.length === 0) { toast.error("No payment messages found"); return; }
+      first = items.map(toRow);
+      setRows(first);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to read payments");
+      return;
     } finally {
-      setParsing(false);
+      setReading(false);
+    }
+
+    // Unusual messages: read them with AI in the background; the rest can be posted meanwhile.
+    const pending = first.map((r, i) => ({ r, i })).filter(({ r }) => r.error === "needs_ai");
+    if (pending.length === 0) return;
+    try {
+      const aiItems = await callParser(pending.map(({ r }) => r.text).join("\n\n"), true);
+      const filled = pending.map(({ r }, k) => {
+        const it = aiItems[k];
+        return it
+          ? toRow({ ...it, index: r.index, text: r.text })
+          : { ...r, error: "Couldn't read this message — enter it by hand", parsed: null };
+      });
+      setRows((rs) => {
+        if (!rs) return rs;
+        const next = [...rs];
+        pending.forEach(({ i }, k) => { if (next[i]?.error === "needs_ai") next[i] = filled[k]; });
+        return next;
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "AI reading failed";
+      setRows((rs) => rs && rs.map((r) => (r.error === "needs_ai" ? { ...r, error: msg } : r)));
     }
   };
 
-  const totalAlloc = allocation.penalty + allocation.interest + allocation.principal;
-  const unallocated = Math.max(0, amount - totalAlloc);
-
-  // AI returns transaction_date as a naive Nairobi clock time (no timezone).
-  // Without an offset the DB treats it as UTC, making today's payments look "future".
-  // Normalize to a true instant (assume Africa/Nairobi, UTC+3) and clamp small skews.
-  const normalizeTransactionDate = (raw: string | null | undefined): string => {
-    if (!raw) return new Date().toISOString();
-    let s = raw.trim();
-    if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(s)) s = `${s}+03:00`;
-    let d = new Date(s);
-    if (isNaN(d.getTime())) return new Date().toISOString();
-    const now = new Date();
-    if (d.getTime() > now.getTime()) d = now;
-    return d.toISOString();
+  const chooseClient = async (i: number, clientId: string) => {
+    update(i, { clientId, loanId: null });
+    const list = await loadLoans(clientId);
+    update(i, { clientId, loanId: list[0]?.id ?? null, selected: !!list[0] && !!rows?.[i]?.amount && !rows?.[i]?.duplicate });
   };
 
-  const handlePost = async () => {
-    if (!clientId || !loanId) { toast.error("Select a client and loan"); return; }
-    if (!amount || amount <= 0) { toast.error("Enter a payment amount"); return; }
-    if (totalAlloc > amount + 0.01) { toast.error("Allocation exceeds amount"); return; }
-    const loan = loans.find((l) => l.id === loanId);
-    if (!loan) return;
+  const toPost = useMemo(() => (rows ?? []).filter((r) => r.selected && r.status !== "posted"), [rows]);
+  const totalToPost = toPost.reduce((s, r) => s + r.amount, 0);
+  const allDone = !!rows && rows.length > 0 && rows.every((r) => r.status === "posted" || !r.selected);
 
-    setSubmitting(true);
-    try {
-      // Build description that surfaces ref + date in the repayment history
+  const handlePostAll = async () => {
+    if (!rows) return;
+    const invalid = toPost.find((r) => !r.loanId || !(r.amount > 0));
+    if (invalid) { toast.error("Each ticked payment needs a client, a loan and an amount"); return; }
+    setPosting(true);
+    let ok = 0, failed = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (!r.selected || r.status === "posted") continue;
+      update(i, { status: "posting", message: null });
+      const p = r.parsed;
       const parts: string[] = [];
-      if (parsed?.mpesa_code) parts.push(`Ref ${parsed.mpesa_code}`);
-      if (parsed?.transaction_date) {
-        const d = new Date(parsed.transaction_date);
-        if (!isNaN(d.getTime())) parts.push(d.toLocaleString("en-KE", { dateStyle: "short", timeStyle: "short" }));
-      }
-      const summary = parsed?.raw_summary || text.trim().slice(0, 200);
-      const description = parts.length ? `${parts.join(" • ")} — ${summary}` : summary;
-
+      if (p?.mpesa_code) parts.push(`Ref ${p.mpesa_code}`);
+      if (p?.transaction_date) parts.push(fmtWhen(p.transaction_date));
+      const summary = p?.raw_summary || r.text.slice(0, 200);
       const { error } = await supabase.rpc("record_manual_payment", {
-        _loan_id: loanId,
-        _amount: amount,
-        _transaction_date: normalizeTransactionDate(parsed?.transaction_date),
-        _description: description,
-        _provider_transaction_id: parsed?.mpesa_code || null,
-        _provider_payload: JSON.parse(JSON.stringify({ parsed, original_message: text.trim() })),
+        _loan_id: r.loanId!,
+        _amount: r.amount,
+        _transaction_date: toInstant(p?.transaction_date),
+        _description: parts.length ? `${parts.join(" • ")} — ${summary}` : summary,
+        _provider_transaction_id: p?.mpesa_code || null,
+        _provider_payload: JSON.parse(JSON.stringify({ parsed: p, original_message: r.text, source: r.source, tz: "eat" })),
       });
-      if (error) throw error;
-
-      toast.success(amount >= Number(loan.outstanding_penalty) + Number(loan.outstanding_interest) + Number(loan.outstanding_principal) - 0.01 ? "Posted — loan fully repaid" : "Payment posted");
-      setOpen(false);
-      onPosted?.();
-    } catch (e: any) {
-      toast.error(e?.message || "Failed to post");
-    } finally {
-      setSubmitting(false);
+      if (error) {
+        failed++;
+        const dup = /duplicate|unique/i.test(error.message);
+        update(i, { status: "failed", message: dup ? "Already recorded" : error.message });
+      } else {
+        ok++;
+        update(i, { status: "posted", selected: false, message: null });
+      }
     }
+    setPosting(false);
+    setLoansByClient({}); // balances changed
+    if (ok) onPosted?.();
+    if (failed) toast.error(`${ok} posted, ${failed} failed — see the list`);
+    else toast.success(`${ok} payment${ok === 1 ? "" : "s"} posted`);
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(o) => !posting && setOpen(o)}>
       <DialogTrigger asChild>
         {trigger ?? (
           <Button variant="outline">
@@ -271,131 +270,155 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-3xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-primary" />
-            AI Paste Payment
+            Paste Payments
           </DialogTitle>
+          <DialogDescription>
+            Paste one or many payment messages at once. Each one is matched to a client's loan for you to check, then
+            post them all together.
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2">
-          <div>
-            <Label className="text-xs">Paste M-Pesa / bank notification</Label>
+        {!rows ? (
+          <div className="space-y-3">
             <Textarea
-              rows={5}
+              rows={8}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="e.g. SGH7K8L9MN Confirmed. KSh 5,000 received from JOHN DOE 0712345678 on 19/6/26 at 10:32 AM. New balance is..."
-              disabled={parsing || submitting}
+              placeholder={"Paste messages here, e.g.\nConfirmed. KES. 2,000.00 to ULYANIA INVESTMENTS LTD A/C Ref. No. 885713 Via MPESA Ref UIU4L8FYFN by JANE DOE on 04-11-2026 at 19:28.Thank you.\nConfirmed. KES. 500.00 from JOHN DOE. 254712345678 received Ref. UIU5Q96VCQ on 04-11-2026 at 20:10. Thank you"}
+              disabled={reading}
+              autoFocus
             />
-            <div className="flex justify-end mt-2">
-              <Button onClick={handleParse} disabled={parsing || !text.trim()} size="sm">
-                {parsing && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
-                {parsed ? "Re-parse" : "Parse with AI"}
+            <div className="flex justify-end">
+              <Button onClick={handleRead} disabled={reading || !text.trim()}>
+                {reading && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+                Read payments
               </Button>
             </div>
           </div>
+        ) : (
+          <div className="space-y-3">
+            {rows.map((r, i) => {
+              const loans = r.clientId ? loansByClient[r.clientId] : undefined;
+              const locked = r.status === "posted" || r.status === "posting" || posting;
+              return (
+                <div
+                  key={i}
+                  className={cn(
+                    "rounded-lg border p-3 space-y-2",
+                    r.status === "posted" && "bg-success/5 border-success/30",
+                    r.status === "failed" && "border-destructive/40",
+                    r.duplicate && r.status !== "posted" && "opacity-70",
+                  )}
+                >
+                  <div className="flex items-start gap-3">
+                    <Checkbox
+                      className="mt-1"
+                      checked={r.selected}
+                      disabled={locked || !r.parsed}
+                      onCheckedChange={(v) => update(i, { selected: !!v })}
+                      aria-label="Post this payment"
+                    />
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="font-semibold">{r.parsed?.amount ? kes(r.parsed.amount) : "Amount?"}</span>
+                        <span className="text-muted-foreground">{fmtWhen(r.parsed?.transaction_date ?? null)}</span>
+                        {r.parsed?.mpesa_code && <span className="font-mono text-xs text-muted-foreground">{r.parsed.mpesa_code}</span>}
+                        <span className="truncate">{r.parsed?.sender_name ?? r.parsed?.phone ?? ""}</span>
+                        {r.source === "ai" && <Badge variant="outline" className="text-[10px]">read by AI — check</Badge>}
+                      </div>
 
-          {parsed && (
+                      {r.status === "posted" ? (
+                        <p className="text-xs text-success flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Posted</p>
+                      ) : r.duplicate ? (
+                        <p className="text-xs text-muted-foreground flex items-center gap-1">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          {r.duplicate === "already_recorded" ? "Already recorded — skipped" : "Same code appears twice in this paste — skipped"}
+                        </p>
+                      ) : r.error === "needs_ai" ? (
+                        <p className="text-xs text-muted-foreground flex items-center gap-1">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Unusual message — reading with AI… You can post the others meanwhile.
+                        </p>
+                      ) : !r.parsed ? (
+                        <div className="space-y-1">
+                          <p className="text-xs text-destructive flex items-center gap-1"><XCircle className="w-3.5 h-3.5" /> {r.error ?? "Couldn't read this message"}</p>
+                          <p className="text-xs text-muted-foreground line-clamp-2">{r.text}</p>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_120px] gap-2">
+                          <Select value={r.clientId ?? ""} onValueChange={(v) => chooseClient(i, v)} disabled={locked}>
+                            <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Pick client" /></SelectTrigger>
+                            <SelectContent>
+                              {r.candidates.map((c) => (
+                                <SelectItem key={`c-${c.client_id}`} value={c.client_id}>
+                                  ⭐ {c.client_name} ({c.client_code}) — {c.reason}
+                                </SelectItem>
+                              ))}
+                              {clients.filter((c) => !r.candidates.some((cd) => cd.client_id === c.id)).map((c) => (
+                                <SelectItem key={c.id} value={c.id}>{c.name} ({c.client_code})</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <Select value={r.loanId ?? ""} onValueChange={(v) => update(i, { loanId: v })} disabled={locked || !r.clientId}>
+                            <SelectTrigger className="h-8 text-xs">
+                              <SelectValue placeholder={r.clientId ? (loans && loans.length === 0 ? "No active loan" : "Pick loan") : "Loan"} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {(loans ?? []).map((l) => (
+                                <SelectItem key={l.id} value={l.id}>{l.status} · owes {kes(l.outstanding)}</SelectItem>
+                              ))}
+                              {!loans && r.loanId && (
+                                <SelectItem value={r.loanId}>
+                                  owes {kes(r.candidates.find((c) => c.loan_id === r.loanId)?.outstanding ?? 0)}
+                                </SelectItem>
+                              )}
+                            </SelectContent>
+                          </Select>
+                          <Input
+                            type="number"
+                            className="h-8 text-xs"
+                            value={r.amount || ""}
+                            onChange={(e) => update(i, { amount: Number(e.target.value) || 0 })}
+                            disabled={locked}
+                            aria-label="Amount"
+                          />
+                        </div>
+                      )}
+                      {r.status === "failed" && r.message && (
+                        <p className="text-xs text-destructive">{r.message}</p>
+                      )}
+                      {!r.clientId && r.parsed && !r.duplicate && r.status !== "posted" && (
+                        <p className="text-xs text-warning">No client matched — pick one.</p>
+                      )}
+                    </div>
+                    {r.status === "posting" && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <DialogFooter className="gap-2 sm:gap-0">
+          {rows ? (
             <>
-              <div className="rounded-md border border-border bg-muted/30 p-3 space-y-1 text-xs">
-                <div className="flex flex-wrap gap-2">
-                  {parsed.amount != null && <Badge variant="default">KES {Number(parsed.amount).toLocaleString()}</Badge>}
-                  {parsed.phone && <Badge variant="secondary">{parsed.phone}</Badge>}
-                  {parsed.sender_name && <Badge variant="secondary">{parsed.sender_name}</Badge>}
-                  {parsed.mpesa_code && <Badge variant="outline">{parsed.mpesa_code}</Badge>}
-                </div>
-                <p className="text-muted-foreground pt-1">{parsed.raw_summary}</p>
-                {candidates.length === 0 && (
-                  <p className="text-warning">No matching client found — pick one manually.</p>
-                )}
-                {candidates.length > 1 && (
-                  <p className="text-warning">{candidates.length} possible clients — confirm the right one.</p>
-                )}
-              </div>
-
-              <div>
-                <Label className="text-xs">Client</Label>
-                <Select value={clientId || ""} onValueChange={(v) => { setClientId(v); setLoanId(null); }}>
-                  <SelectTrigger><SelectValue placeholder="Select client" /></SelectTrigger>
-                  <SelectContent>
-                    {candidates.map((c) => (
-                      <SelectItem key={c.client_id} value={c.client_id}>
-                        ⭐ {c.client_name} ({c.client_code}) — {c.reason}
-                      </SelectItem>
-                    ))}
-                    {clients
-                      .filter((c) => !candidates.find((cd) => cd.client_id === c.id))
-                      .map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name} ({c.client_code})
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div>
-                <Label className="text-xs">Loan</Label>
-                <Select value={loanId || ""} onValueChange={setLoanId} disabled={!clientId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder={loans.length ? "Select loan" : "No active loans"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {loans.map((l) => (
-                      <SelectItem key={l.id} value={l.id}>
-                        {l.status} • outstanding KES{" "}
-                        {(Number(l.outstanding_penalty) + Number(l.outstanding_interest) + Number(l.outstanding_principal)).toLocaleString()}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div>
-                <Label className="text-xs">Amount (KES)</Label>
-                <Input
-                  type="number"
-                  value={amount || ""}
-                  onChange={(e) => setAmount(Number(e.target.value) || 0)}
-                />
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <Label className="text-xs">Penalty</Label>
-                  <Input type="number" value={allocation.penalty}
-                    onChange={(e) => setAllocation((a) => ({ ...a, penalty: Number(e.target.value) || 0 }))} />
-                </div>
-                <div>
-                  <Label className="text-xs">Interest</Label>
-                  <Input type="number" value={allocation.interest}
-                    onChange={(e) => setAllocation((a) => ({ ...a, interest: Number(e.target.value) || 0 }))} />
-                </div>
-                <div>
-                  <Label className="text-xs">Principal</Label>
-                  <Input type="number" value={allocation.principal}
-                    onChange={(e) => setAllocation((a) => ({ ...a, principal: Number(e.target.value) || 0 }))} />
-                </div>
-              </div>
-
-              <div className="text-xs text-muted-foreground flex justify-between">
-                <span>Allocated: KES {totalAlloc.toLocaleString()}</span>
-                <span className={unallocated > 0.01 ? "text-warning" : ""}>
-                  Unallocated: KES {unallocated.toLocaleString()}
-                </span>
-              </div>
+              <Button variant="outline" onClick={() => { setRows(null); setText(""); }} disabled={posting}>
+                Paste more
+              </Button>
+              {!allDone && (
+                <Button onClick={handlePostAll} disabled={posting || toPost.length === 0}>
+                  {posting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+                  Post {toPost.length} payment{toPost.length === 1 ? "" : "s"} ({kes(totalToPost)})
+                </Button>
+              )}
+              {allDone && <Button onClick={() => setOpen(false)}>Done</Button>}
             </>
+          ) : (
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
           )}
-        </div>
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button onClick={handlePost} disabled={submitting || !parsed || !loanId}>
-            {submitting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
-            Post Payment
-          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
