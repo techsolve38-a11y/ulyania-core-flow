@@ -19,19 +19,20 @@ export type Database = {
           created_at: string
           key: string
           updated_at: string
-          value: Json
+          value: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           key: string
           updated_at?: string
-          value?: Json
+          value?: NonNullable<Json>
         }
         Update: {
           created_at?: string
           key?: string
           updated_at?: string
-          value?: Json
+          value?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -48,6 +49,7 @@ export type Database = {
           source_loan_id: string | null
           source_transaction_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           applied_loan_id?: string | null
@@ -113,6 +115,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           assigned_officer_id?: string | null
           blocked_at?: string | null
@@ -175,6 +178,7 @@ export type Database = {
           receipt_number: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           category: string
@@ -228,6 +232,7 @@ export type Database = {
           total_due: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
@@ -293,6 +298,78 @@ export type Database = {
           },
         ]
       }
+      loan_fees: {
+        Row: {
+          amount_due: number
+          amount_paid: number
+          client_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: string
+          loan_id: string
+          paid_at: string | null
+          paid_via: string | null
+          source_transaction_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount_due: number
+          amount_paid?: number
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind: string
+          loan_id: string
+          paid_at?: string | null
+          paid_via?: string | null
+          source_transaction_id?: string | null
+        }
+        Update: {
+          amount_due?: number
+          amount_paid?: number
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          loan_id?: string
+          paid_at?: string | null
+          paid_via?: string | null
+          source_transaction_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loan_fees_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "client_loan_summary"
+            referencedColumns: ["client_id"]
+          },
+          {
+            foreignKeyName: "loan_fees_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loan_fees_loan_id_fkey"
+            columns: ["loan_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loan_fees_source_transaction_id_fkey"
+            columns: ["source_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       loan_installments: {
         Row: {
           amount: number
@@ -303,6 +380,7 @@ export type Database = {
           restructure_id: string
           seq: number
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -349,6 +427,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           enabled?: boolean
@@ -375,7 +454,7 @@ export type Database = {
         Row: {
           after_terms: Json | null
           agreement_notes: string
-          before_terms: Json
+          before_terms: NonNullable<Json>
           client_id: string
           id: string
           installments: Json | null
@@ -390,10 +469,11 @@ export type Database = {
           reviewed_by: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           after_terms?: Json | null
           agreement_notes: string
-          before_terms: Json
+          before_terms: NonNullable<Json>
           client_id: string
           id?: string
           installments?: Json | null
@@ -411,7 +491,7 @@ export type Database = {
         Update: {
           after_terms?: Json | null
           agreement_notes?: string
-          before_terms?: Json
+          before_terms?: NonNullable<Json>
           client_id?: string
           id?: string
           installments?: Json | null
@@ -478,6 +558,7 @@ export type Database = {
           total_due: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client_code: string
           client_id: string
@@ -543,6 +624,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           full_name?: string | null
@@ -570,6 +652,7 @@ export type Database = {
           suggested_client_ids: string[] | null
           transaction_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -621,6 +704,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           allocation?: Json | null
           client_id?: string | null
@@ -702,6 +786,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -731,13 +816,14 @@ export type Database = {
           total_borrowed: number | null
           total_loans: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
     Functions: {
       admin_delete_loan: { Args: { _application_id: string }; Returns: string }
       apply_overdue_penalties: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           days_charged: number
           loan_id: string
@@ -751,6 +837,27 @@ export type Database = {
       can_access_clients: { Args: { _user_id: string }; Returns: boolean }
       can_modify_transactions: { Args: { _user_id: string }; Returns: boolean }
       can_view_transactions: { Args: { _user_id: string }; Returns: boolean }
+      client_fees_due_before_payout: {
+        Args: { _client_id: string }
+        Returns: Json
+      }
+      client_limit_breakdown: {
+        Args: { _client_id: string }
+        Returns: {
+          change: number
+          disbursed_at: string
+          early: number
+          installments: number
+          late: number
+          loan_id: string
+          not_due: number
+          on_time: number
+          principal: number
+          raw_change: number
+          restructured: boolean
+          status: string
+        }[]
+      }
       client_loan_limit: { Args: { _client_id: string }; Returns: Json }
       compute_client_status: {
         Args: { _client_id: string; _current?: string }
@@ -761,10 +868,12 @@ export type Database = {
           _application_id: string
           _disbursed_at: string
           _due_date: string
+          _fees_paid_before_payout?: boolean
           _override_reason?: string
         }
         Returns: string
       }
+      ensure_loan_fees: { Args: { _loan_id: string }; Returns: undefined }
       handle_overpayment: {
         Args: {
           _client_id: string
@@ -811,6 +920,15 @@ export type Database = {
           similarity: number
         }[]
       }
+      pay_loan_fees: {
+        Args: {
+          _amount: number
+          _loan_id: string
+          _tx_id?: string
+          _via: string
+        }
+        Returns: number
+      }
       post_existing_payment: {
         Args: { _client_id: string; _loan_id: string; _transaction_id: string }
         Returns: Json
@@ -853,7 +971,7 @@ export type Database = {
         Args: { _client_id: string; _limit: number; _reason: string }
         Returns: Json
       }
-      show_limit: { Args: never; Returns: number }
+      show_limit: { Args: Record<PropertyKey, never>; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
     }
     Enums: {

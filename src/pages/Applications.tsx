@@ -22,6 +22,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useClientOutstandingLoans, outstandingWarningText } from "@/hooks/useClientOutstandingLoans";
 import { useClientLoanLimit, explainLimit, kes } from "@/hooks/useLoanLimit";
+import { useAppSettings } from "@/hooks/useAppSettings";
 
 export default function Applications() {
   const navigate = useNavigate();
@@ -100,7 +101,8 @@ export default function Applications() {
   const blockedByLimit = aboveLimit && !(isAdmin && limitOverrideValid);
   const selectedLoan = loanTypes[loanType];
   const interestAmount = selectedLoan ? principalNum * selectedLoan.interest : 0;
-  const processingFee = 500;
+  const { fees } = useAppSettings();
+  const processingFee = fees.processingFee;
   // Total due = principal + interest only. Processing fee is collected separately at disbursement.
   const totalDue = principalNum + interestAmount;
 

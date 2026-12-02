@@ -235,6 +235,10 @@ async function handleStatement(service: any, csv: string): Promise<Response> {
   // Payouts: a loan disbursed to that phone for that amount within ±5 days, or a disbursement entry.
   const others: OtherLine[] = [];
   const usedLoans = new Set<string>();
+  // A payout may be the loan amount, or the loan amount less fees deducted at payout.
+  const { data: feeRow } = await service.from("app_settings").select("value").eq("key", "fees").maybeSingle();
+  const reg = Number(feeRow?.value?.registrationFee ?? 200), proc = Number(feeRow?.value?.processingFee ?? 500);
+  const deductions = [0, proc, proc + reg, reg];
   for (const l of lines.filter((x) => x.kind !== "payment")) {
     if (l.kind === "payout") {
       const local = l.phone ? "0" + l.phone.slice(3) : null;
@@ -246,8 +250,15 @@ async function handleStatement(service: any, csv: string): Promise<Response> {
       for (const c of clients || []) {
         const { data: loans } = await service.from("loans").select("id, principal, disbursed_at")
           .eq("client_id", c.id).gte("disbursed_at", addDays(l.date, -5)).lte("disbursed_at", addDays(l.date, 6));
-        const hit = (loans || []).find((ln: any) => !usedLoans.has(ln.id) && Math.abs(Number(ln.principal) - l.debit) < 1);
-        if (hit) { usedLoans.add(hit.id); status = "recorded"; note = `Loan to ${c.name} (${c.client_code})`; break; }
+        let deducted = 0;
+        const hit = (loans || []).find((ln: any) => !usedLoans.has(ln.id) &&
+          deductions.some((d) => { const ok = Math.abs(Number(ln.principal) - d - l.debit) < 1; if (ok) deducted = d; return ok; }));
+        if (hit) {
+          usedLoans.add(hit.id); status = "recorded";
+          note = `Loan to ${c.name} (${c.client_code})` +
+            (deducted ? ` — KES ${deducted.toLocaleString("en-KE")} fees deducted at payout (loan KES ${Number(hit.principal).toLocaleString("en-KE")})` : "");
+          break;
+        }
         note = `Paid to ${c.name} (${c.client_code}) — no matching loan disbursement found`;
       }
       if (status === "not_found" && !note) note = l.phone ? "Phone not linked to any client" : null;

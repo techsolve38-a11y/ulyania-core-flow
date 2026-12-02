@@ -5,8 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 interface FeesData {
-  newClientFee: number;
-  repeatClientFee: number;
+  registrationFee: number;
+  processingFee: number;
   penaltyRate: number;
   penaltyCap: number;
 }
@@ -19,22 +19,22 @@ interface FeesDialogProps {
 }
 
 export function FeesDialog({ open, onOpenChange, fees, onSave }: FeesDialogProps) {
-  const [newClientFee, setNewClientFee] = useState(fees.newClientFee);
-  const [repeatClientFee, setRepeatClientFee] = useState(fees.repeatClientFee);
+  const [registrationFee, setRegistrationFee] = useState(fees.registrationFee);
+  const [processingFee, setProcessingFee] = useState(fees.processingFee);
   const [penaltyRate, setPenaltyRate] = useState(fees.penaltyRate);
   const [penaltyCap, setPenaltyCap] = useState(fees.penaltyCap);
 
   useEffect(() => {
     if (open) {
-      setNewClientFee(fees.newClientFee);
-      setRepeatClientFee(fees.repeatClientFee);
+      setRegistrationFee(fees.registrationFee);
+      setProcessingFee(fees.processingFee);
       setPenaltyRate(fees.penaltyRate);
       setPenaltyCap(fees.penaltyCap);
     }
   }, [open, fees]);
 
   const handleSave = () => {
-    onSave({ newClientFee, repeatClientFee, penaltyRate, penaltyCap });
+    onSave({ registrationFee, processingFee, penaltyRate, penaltyCap });
     onOpenChange(false);
   };
 
@@ -47,21 +47,21 @@ export function FeesDialog({ open, onOpenChange, fees, onSave }: FeesDialogProps
         <div className="space-y-4 py-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="new-client-fee">New Client Fee (KES)</Label>
+              <Label htmlFor="registration-fee">Registration fee — new clients (KES)</Label>
               <Input
-                id="new-client-fee"
+                id="registration-fee"
                 type="number"
-                value={newClientFee}
-                onChange={(e) => setNewClientFee(Number(e.target.value))}
+                value={registrationFee}
+                onChange={(e) => setRegistrationFee(Number(e.target.value))}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="repeat-client-fee">Repeat Client Fee (KES)</Label>
+              <Label htmlFor="processing-fee">Processing fee — every loan (KES)</Label>
               <Input
-                id="repeat-client-fee"
+                id="processing-fee"
                 type="number"
-                value={repeatClientFee}
-                onChange={(e) => setRepeatClientFee(Number(e.target.value))}
+                value={processingFee}
+                onChange={(e) => setProcessingFee(Number(e.target.value))}
               />
             </div>
             <div className="space-y-2">

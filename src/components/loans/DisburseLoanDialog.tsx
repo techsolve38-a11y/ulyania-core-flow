@@ -1,5 +1,7 @@
 import { useClientCredit } from "@/hooks/useClientCredit";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,6 +62,19 @@ export function DisburseLoanDialog({ application, open, onOpenChange, onDisburse
   const duplicateWarning = outstandingWarningText(outstandingLoans, totalOutstanding);
   const { credit: heldCredit, feePrepaid } = useClientCredit(open ? application.client_id : null);
   const overrideValid = overrideReason.trim().length >= 10;
+
+  // Fees the client should pay before this payout: registration (first loan) + processing,
+  // less any fee set aside from an earlier overpayment.
+  const { data: feesDue } = useQuery({
+    queryKey: ["fees-due-before-payout", application.client_id],
+    enabled: open && !!application.client_id,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("client_fees_due_before_payout", { _client_id: application.client_id! });
+      if (error) throw error;
+      return data as unknown as { is_new: boolean; registration: number; processing: number; prepaid: number; to_pay: number };
+    },
+  });
+  const [feesPaid, setFeesPaid] = useState(true);
   const blockedByDuplicate = hasOutstanding && !(isAdmin && overrideValid);
 
   const handleConfirm = async () => {
@@ -78,6 +93,7 @@ export function DisburseLoanDialog({ application, open, onOpenChange, onDisburse
         _disbursed_at: new Date(disbursedAt).toISOString(),
         _due_date: new Date(dueDate).toISOString(),
         _override_reason: hasOutstanding && overrideValid ? overrideReason.trim() : null,
+        _fees_paid_before_payout: feesPaid,
       });
       if (error) throw error;
 
@@ -115,6 +131,32 @@ export function DisburseLoanDialog({ application, open, onOpenChange, onDisburse
               <p className="font-semibold">KES {application.total_due.toLocaleString()}</p>
             </div>
           </div>
+
+          {feesDue && (
+            <div className="rounded-md border p-3 space-y-2 text-sm">
+              <p className="font-medium">Fees for this loan</p>
+              <div className="text-xs text-muted-foreground space-y-0.5">
+                {feesDue.is_new && <p>Registration (new client): KES {Number(feesDue.registration).toLocaleString()}</p>}
+                <p>Processing: KES {Number(feesDue.processing).toLocaleString()}</p>
+                {Number(feesDue.prepaid) > 0 && (
+                  <p>Already set aside from an earlier overpayment: −KES {Number(feesDue.prepaid).toLocaleString()}</p>
+                )}
+              </div>
+              {Number(feesDue.to_pay) > 0 ? (
+                <label className="flex items-start gap-2 pt-1">
+                  <Checkbox checked={feesPaid} onCheckedChange={(v) => setFeesPaid(!!v)} className="mt-0.5" />
+                  <span>
+                    Client paid <span className="font-semibold">KES {Number(feesDue.to_pay).toLocaleString()}</span> in fees before payout
+                    <span className="block text-xs text-muted-foreground">
+                      Untick if not yet paid — it will be taken from their next overpayment.
+                    </span>
+                  </span>
+                </label>
+              ) : (
+                <p className="text-xs text-success">Fees fully covered by money set aside earlier — nothing to pay.</p>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>

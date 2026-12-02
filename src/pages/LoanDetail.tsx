@@ -42,6 +42,7 @@ import { cn } from "@/lib/utils";
 import { useApproveApplication } from "@/components/loans/useApproveApplication";
 import { useLoanRestructures } from "@/hooks/useLoanRestructures";
 import { RestructurePanel } from "@/components/loans/RestructurePanel";
+import { LoanFeesStatus } from "@/components/loans/LoanFeesStatus";
 import { ProposeRestructureDialog } from "@/components/loans/ProposeRestructureDialog";
 import { Repeat } from "lucide-react";
 
@@ -479,10 +480,11 @@ export default function LoanDetail() {
                   </p>
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Fee</p>
+                  <p className="text-sm text-muted-foreground">Processing fee</p>
                   <p className="text-xl font-semibold">
                     KES {loan.processing_fee.toLocaleString()}
                   </p>
+                  {loan.source === "loan" && <LoanFeesStatus loanId={loan.id} />}
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground">Total Due</p>

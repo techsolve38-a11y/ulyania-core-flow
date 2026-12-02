@@ -216,12 +216,12 @@ export default function Settings() {
         <CardContent className="space-y-4">
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
-              <p className="text-muted-foreground">New Client Fee</p>
-              <p className="font-medium">KES {fees.newClientFee}</p>
+              <p className="text-muted-foreground">Registration fee (new clients)</p>
+              <p className="font-medium">KES {fees.registrationFee}</p>
             </div>
             <div>
-              <p className="text-muted-foreground">Repeat Client Fee</p>
-              <p className="font-medium">KES {fees.repeatClientFee}</p>
+              <p className="text-muted-foreground">Processing fee (every loan)</p>
+              <p className="font-medium">KES {fees.processingFee}</p>
             </div>
             <div>
               <p className="text-muted-foreground">Penalty Rate</p>

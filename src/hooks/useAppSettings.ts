@@ -16,8 +16,8 @@ export interface Organization {
 }
 
 export interface Fees {
-  newClientFee: number;
-  repeatClientFee: number;
+  registrationFee: number; // new clients, once (first loan)
+  processingFee: number;   // every loan
   penaltyRate: number;
   penaltyCap: number;
 }
@@ -38,8 +38,8 @@ const defaultOrganization: Organization = {
 };
 
 const defaultFees: Fees = {
-  newClientFee: 200,
-  repeatClientFee: 200,
+  registrationFee: 200,
+  processingFee: 500,
   penaltyRate: 20,
   penaltyCap: 75,
 };
@@ -77,7 +77,7 @@ export function useAppSettings() {
 
     const byKey = Object.fromEntries((settingsRes.data ?? []).map((r) => [r.key, r.value]));
     if (byKey.organization) setOrganization(byKey.organization as unknown as Organization);
-    if (byKey.fees) setFees(byKey.fees as unknown as Fees);
+    if (byKey.fees) setFees({ ...defaultFees, ...(byKey.fees as unknown as Partial<Fees>) });
     if (byKey.sms_templates) setSmsTemplates(byKey.sms_templates as unknown as SmsTemplate[]);
     if (byKey.sms_toggles) setSmsToggles(byKey.sms_toggles as unknown as SmsToggle[]);
     if (byKey.loan_limits) {
