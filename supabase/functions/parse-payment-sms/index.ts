@@ -202,9 +202,9 @@ async function knownCodes(service: any, codes: string[]): Promise<Set<string>> {
   const known = new Set<string>();
   for (let i = 0; i < codes.length; i += 100) {
     const chunk = codes.slice(i, i + 100);
-    const { data } = await service.from("transactions").select("provider_transaction_id").in("provider_transaction_id", chunk);
+    const { data } = await service.from("transactions").select("provider_transaction_id").neq("match_status", "reversed").in("provider_transaction_id", chunk);
     for (const d of data || []) known.add(String(d.provider_transaction_id).toUpperCase());
-    const { data: byDesc } = await service.from("transactions").select("description")
+    const { data: byDesc } = await service.from("transactions").select("description").neq("match_status", "reversed")
       .or(chunk.map((c) => `description.ilike.%${c}%`).join(","));
     for (const d of byDesc || []) for (const c of chunk) if ((d.description || "").toUpperCase().includes(c)) known.add(c);
   }
@@ -383,9 +383,9 @@ Deno.serve(async (req) => {
     const codes = [...new Set(items.map((it) => it.parsed?.mpesa_code).filter(Boolean))] as string[];
     const known = new Set<string>();
     if (codes.length) {
-      const { data } = await service.from("transactions").select("provider_transaction_id").in("provider_transaction_id", codes);
+      const { data } = await service.from("transactions").select("provider_transaction_id").neq("match_status", "reversed").in("provider_transaction_id", codes);
       for (const d of data || []) known.add(String(d.provider_transaction_id).toUpperCase());
-      const { data: byDesc } = await service.from("transactions").select("description")
+      const { data: byDesc } = await service.from("transactions").select("description").neq("match_status", "reversed")
         .or(codes.map((c) => `description.ilike.%${c}%`).join(","));
       for (const d of byDesc || []) for (const c of codes) if ((d.description || "").toUpperCase().includes(c)) known.add(c);
     }

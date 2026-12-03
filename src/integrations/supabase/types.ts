@@ -218,6 +218,7 @@ export type Database = {
           loan_id: string | null
           note: string | null
           received_at: string
+          reversed_at: string | null
           source_transaction_id: string | null
           via: string
         }
@@ -232,6 +233,7 @@ export type Database = {
           loan_id?: string | null
           note?: string | null
           received_at?: string
+          reversed_at?: string | null
           source_transaction_id?: string | null
           via: string
         }
@@ -245,6 +247,7 @@ export type Database = {
           loan_id?: string | null
           note?: string | null
           received_at?: string
+          reversed_at?: string | null
           source_transaction_id?: string | null
           via?: string
         }
@@ -770,6 +773,9 @@ export type Database = {
           provider_transaction_id: string | null
           rejection_reason: string | null
           reversal_of: string | null
+          reversal_reason: string | null
+          reversed_at: string | null
+          reversed_by: string | null
           reviewed_at: string | null
           reviewed_by: string | null
           running_balance: number
@@ -804,6 +810,9 @@ export type Database = {
           provider_transaction_id?: string | null
           rejection_reason?: string | null
           reversal_of?: string | null
+          reversal_reason?: string | null
+          reversed_at?: string | null
+          reversed_by?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           running_balance?: number
@@ -837,6 +846,9 @@ export type Database = {
           provider_transaction_id?: string | null
           rejection_reason?: string | null
           reversal_of?: string | null
+          reversal_reason?: string | null
+          reversed_at?: string | null
+          reversed_by?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           running_balance?: number
@@ -1048,6 +1060,10 @@ export type Database = {
       reverse_loan: {
         Args: { _loan_id: string; _reason: string }
         Returns: string
+      }
+      reverse_payment: {
+        Args: { _reason: string; _transaction_id: string }
+        Returns: Json
       }
       set_client_blocked: {
         Args: { _blocked: boolean; _client_id: string; _reason?: string }

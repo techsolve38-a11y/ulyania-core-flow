@@ -43,6 +43,7 @@ import { useApproveApplication } from "@/components/loans/useApproveApplication"
 import { useLoanRestructures } from "@/hooks/useLoanRestructures";
 import { RestructurePanel } from "@/components/loans/RestructurePanel";
 import { LoanFeesStatus } from "@/components/loans/LoanFeesStatus";
+import { ReversePaymentButton } from "@/components/payments/ReversePaymentButton";
 import { ProposeRestructureDialog } from "@/components/loans/ProposeRestructureDialog";
 import { Repeat } from "lucide-react";
 
@@ -648,6 +649,7 @@ export default function LoanDetail() {
                           <th className="text-left px-3 py-2 font-medium">M-Pesa Code</th>
                           <th className="text-left px-3 py-2 font-medium">Posted By</th>
                           <th className="text-left px-3 py-2 font-medium">Reference</th>
+                          {currentUser?.role === "admin" && <th className="px-3 py-2" />}
                         </tr>
                       </thead>
                       <tbody>
@@ -671,6 +673,13 @@ export default function LoanDetail() {
                                   </span>
                                 </div>
                               </td>
+                              {currentUser?.role === "admin" && (
+                                <td className="px-3 py-2 text-right">
+                                  {!r.reversed && r.match_status === "posted" && (
+                                    <ReversePaymentButton transactionId={r.id} amount={Number(r.credit)} description={r.description} />
+                                  )}
+                                </td>
+                              )}
                             </tr>
                           );
                         })}
@@ -682,7 +691,7 @@ export default function LoanDetail() {
                               .reduce((s: number, r: any) => s + Number(r.credit || 0), 0)
                               .toLocaleString()}
                           </td>
-                          <td colSpan={3} />
+                          <td colSpan={currentUser?.role === "admin" ? 4 : 3} />
                         </tr>
                       </tbody>
                     </table>
