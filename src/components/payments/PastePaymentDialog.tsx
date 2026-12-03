@@ -29,7 +29,11 @@ interface Candidate {
   outstanding: number;
   reason: string;
   confident?: boolean;
+  split?: { loan: number; loan_fees: number; next_loan_fee: number; credit: number; fee_payment: number; fees_due: number };
 }
+
+/** Loan choice meaning "this money is fees, not a loan repayment". */
+const FEE = "__fee__";
 
 interface ServerItem {
   index: number;
@@ -141,6 +145,35 @@ async function callReader(payload: Record<string, unknown>): Promise<{ items: Se
   return { items: (body?.items ?? []) as ServerItem[], statement: body?.statement as StatementInfo | undefined };
 }
 
+/** How a payment will be split: loan repayment vs fees vs held credit. */
+function SplitLine({ row, loans }: { row: Row; loans?: LoanOpt[] }) {
+  const amount = row.amount;
+  if (!(amount > 0)) return null;
+  if (row.loanId === FEE) {
+    const due = row.candidates.find((c) => c.client_id === row.clientId)?.split?.fees_due;
+    return (
+      <p className="text-xs text-primary">
+        Fees {kes(amount)} — recorded separately, not a loan repayment
+        {due != null && due > 0 && Math.abs(due - amount) >= 1 ? ` (fees due: ${kes(due)})` : ""}
+      </p>
+    );
+  }
+  const cand = row.candidates.find((c) => c.loan_id === row.loanId);
+  const outstanding = loans?.find((l) => l.id === row.loanId)?.outstanding ?? cand?.outstanding ?? 0;
+  if (amount <= outstanding + 0.009) return null; // all of it goes to the loan
+  const sp = cand?.split && Math.abs((cand.split.loan + cand.split.loan_fees + cand.split.next_loan_fee + cand.split.credit) - amount) < 1
+    ? cand.split : null;
+  const parts = [`${kes(Math.min(amount, outstanding))} to the loan`];
+  if (sp) {
+    if (sp.loan_fees > 0) parts.push(`${kes(sp.loan_fees)} unpaid fees`);
+    if (sp.next_loan_fee > 0) parts.push(`${kes(sp.next_loan_fee)} processing fee (next loan)`);
+    if (sp.credit > 0) parts.push(`${kes(sp.credit)} held as credit`);
+  } else {
+    parts.push(`${kes(amount - outstanding)} extra → unpaid fees, then next loan's processing fee, then credit`);
+  }
+  return <p className="text-xs text-primary">{parts.join(" · ")}</p>;
+}
+
 export function PastePaymentDialog({ trigger, onPosted }: Props) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -192,15 +225,19 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
   const toRow = (it: ServerItem): Row => {
     const usable = it.candidates.filter((c) => c.loan_id);
     const sure = usable.filter((c) => c.confident);
-    const pick = sure.length === 1 ? sure[0] : usable.length === 1 ? usable[0] : it.candidates.length === 1 ? it.candidates[0] : null;
+    const feeOnly = it.candidates.filter((c) => !c.loan_id && c.confident);
+    const pick = sure.length === 1 ? sure[0] : usable.length === 1 ? usable[0]
+      : feeOnly.length === 1 && usable.length === 0 ? feeOnly[0] : it.candidates.length === 1 ? it.candidates[0] : null;
     if (pick?.client_id) loadLoans(pick.client_id);
+    // A matched client with no active loan: the money is most likely fees paid ahead of a loan.
+    const loanId = pick ? (pick.loan_id ?? FEE) : null;
     return {
       ...it,
       clientId: pick?.client_id ?? null,
-      loanId: pick?.loan_id ?? null,
+      loanId,
       amount: Number(it.parsed?.amount || 0),
       // Ticked only when the match is clear (a phone match, or a strong unique name match).
-      selected: !it.duplicate && !!pick?.loan_id && pick?.confident !== false && !!it.parsed?.amount,
+      selected: !it.duplicate && !!loanId && pick?.confident === true && !!it.parsed?.amount,
       status: "ready",
       message: null,
     };
@@ -269,10 +306,10 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
     const list = await loadLoans(clientId);
     update(i, {
       clientId,
-      loanId: list[0]?.id ?? null,
-      selected: !!list[0] && !!rows?.[i]?.amount && !rows?.[i]?.duplicate,
-      status: list[0] ? "ready" : "failed",
-      message: list[0] ? null : "This client has no active loan — pick another client, or record it from the client's page",
+      loanId: list[0]?.id ?? FEE,
+      selected: !!rows?.[i]?.amount && !rows?.[i]?.duplicate,
+      status: "ready",
+      message: list[0] ? null : "No active loan — will be recorded as a fee payment (held for their next loan's fees)",
     });
   };
 
@@ -312,7 +349,7 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
       const r = rows[i];
       if (!r.selected || r.status === "posted") continue;
       // An incomplete row never blocks the others: flag it and carry on.
-      if (!r.loanId || !(r.amount > 0)) {
+      if (!r.loanId || !r.clientId || !(r.amount > 0)) {
         skipped++;
         update(i, { status: "failed", selected: false, message: "Pick a client and loan, and check the amount, then post again" });
         continue;
@@ -323,14 +360,16 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
       if (p?.mpesa_code) parts.push(`Ref ${p.mpesa_code}`);
       if (p?.transaction_date) parts.push(fmtWhen(p.transaction_date));
       const summary = p?.raw_summary || r.text.slice(0, 200);
-      const { error } = await supabase.rpc("record_manual_payment", {
-        _loan_id: r.loanId!,
+      const common = {
         _amount: r.amount,
         _transaction_date: toInstant(p?.transaction_date),
         _description: parts.length ? `${parts.join(" • ")} — ${summary}` : summary,
         _provider_transaction_id: p?.mpesa_code || null,
         _provider_payload: JSON.parse(JSON.stringify({ parsed: p, original_message: r.text, source: r.source, tz: "eat" })),
-      });
+      };
+      const { error } = r.loanId === FEE
+        ? await supabase.rpc("record_fee_payment", { _client_id: r.clientId!, ...common, _description: `Fees — ${common._description}` })
+        : await supabase.rpc("record_manual_payment", { _loan_id: r.loanId!, ...common });
       if (error) {
         failed++;
         const dup = /duplicate|unique/i.test(error.message);
@@ -498,7 +537,8 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
                               {(loans ?? []).map((l) => (
                                 <SelectItem key={l.id} value={l.id}>{l.status} · owes {kes(l.outstanding)}</SelectItem>
                               ))}
-                              {!loans && r.loanId && (
+                              <SelectItem value={FEE}>Fee payment (not a loan repayment)</SelectItem>
+                              {!loans && r.loanId && r.loanId !== FEE && (
                                 <SelectItem value={r.loanId}>
                                   owes {kes(r.candidates.find((c) => c.loan_id === r.loanId)?.outstanding ?? 0)}
                                 </SelectItem>
@@ -515,8 +555,14 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
                           />
                         </div>
                       )}
+                      {r.parsed && !r.duplicate && r.status !== "posted" && r.clientId && r.loanId && (
+                        <SplitLine row={r} loans={loans} />
+                      )}
                       {r.status === "failed" && r.message && (
                         <p className="text-xs text-destructive">{r.message}</p>
+                      )}
+                      {r.status === "ready" && r.message && (
+                        <p className="text-xs text-muted-foreground">{r.message}</p>
                       )}
                       {(!r.clientId || (!r.selected && r.candidates.length > 0 && !r.candidates.some((c) => c.confident))) && r.parsed && !r.duplicate && r.status !== "posted" && r.status !== "failed" && (
                         <p className="text-xs text-warning">

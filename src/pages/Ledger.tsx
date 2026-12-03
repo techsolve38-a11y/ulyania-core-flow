@@ -18,7 +18,7 @@ export default function Ledger() {
       if (range === "month") from.setDate(from.getDate() - 29);
       const { data, error } = await supabase
         .from("transactions")
-        .select("id, transaction_date, description, debit, credit, loan_id, reversal_of, match_reason")
+        .select("id, transaction_date, description, debit, credit, fee_amount, loan_id, reversal_of, match_reason")
         .eq("match_status", "posted")
         .gte("transaction_date", from.toISOString())
         .order("transaction_date", { ascending: false })
@@ -35,13 +35,14 @@ export default function Ledger() {
     return !!entry.reversal_of;
   }), [entries, type]);
   const inflows = entries.reduce((sum, entry) => sum + Number(entry.credit || 0), 0);
+  const feesIn = entries.reduce((sum, entry) => sum + Number(entry.fee_amount || 0), 0);
   const outflows = entries.reduce((sum, entry) => sum + Number(entry.debit || 0), 0);
 
   return (
     <div className="space-y-6">
       <div className="page-header"><h1 className="page-title">General Ledger</h1><p className="page-subtitle">Immutable posted transaction history</p></div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="metric-card"><div className="flex items-center gap-2 text-success mb-2"><ArrowDownRight className="w-4 h-4" /><span className="text-xs font-medium uppercase">Total inflows</span></div><p className="text-2xl font-semibold">{kes(inflows)}</p></div>
+        <div className="metric-card"><div className="flex items-center gap-2 text-success mb-2"><ArrowDownRight className="w-4 h-4" /><span className="text-xs font-medium uppercase">Total inflows</span></div><p className="text-2xl font-semibold">{kes(inflows)}</p>{feesIn > 0 && <p className="text-xs text-muted-foreground mt-1">Repayments {kes(inflows - feesIn)} · fees {kes(feesIn)}</p>}</div>
         <div className="metric-card"><div className="flex items-center gap-2 text-destructive mb-2"><ArrowUpRight className="w-4 h-4" /><span className="text-xs font-medium uppercase">Total outflows</span></div><p className="text-2xl font-semibold">{kes(outflows)}</p></div>
         <div className="metric-card"><div className="flex items-center gap-2 text-info mb-2"><BookOpen className="w-4 h-4" /><span className="text-xs font-medium uppercase">Entries</span></div><p className="text-2xl font-semibold">{entries.length}</p></div>
       </div>
@@ -52,7 +53,7 @@ export default function Ledger() {
       <div className="bg-card rounded-lg border border-border overflow-hidden"><div className="overflow-x-auto"><table className="data-table"><thead className="bg-muted/50"><tr><th>Date &amp; time</th><th>Reference</th><th>Description</th><th>Type</th><th className="text-right">Amount (KES)</th></tr></thead><tbody>
         {isLoading ? <tr><td colSpan={5} className="text-center py-10"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></td></tr> : isError ? <tr><td colSpan={5} className="text-center py-10 text-destructive">Could not load ledger entries.</td></tr> : filtered.length === 0 ? <tr><td colSpan={5} className="text-center py-10 text-muted-foreground">No posted entries in this period.</td></tr> : filtered.map((entry) => {
           const credit = Number(entry.credit || 0); const debit = Number(entry.debit || 0);
-          return <tr key={entry.id}><td className="text-muted-foreground text-xs whitespace-nowrap">{new Date(entry.transaction_date).toLocaleString("en-KE")}</td><td className="font-mono text-xs">{entry.id.slice(0, 8)}</td><td>{entry.description || entry.match_reason || "Transaction"}</td><td className="text-sm">{entry.reversal_of ? "Reversal" : credit > 0 ? "Repayment" : "Disbursement"}</td><td className="text-right font-medium tabular-nums">{(credit || debit).toLocaleString()}</td></tr>;
+          return <tr key={entry.id}><td className="text-muted-foreground text-xs whitespace-nowrap">{new Date(entry.transaction_date).toLocaleString("en-KE")}</td><td className="font-mono text-xs">{entry.id.slice(0, 8)}</td><td>{entry.description || entry.match_reason || "Transaction"}</td><td className="text-sm">{entry.reversal_of ? "Reversal" : credit > 0 ? (Number(entry.fee_amount || 0) >= credit - 0.009 ? "Fee payment" : "Repayment") : "Disbursement"}</td><td className="text-right font-medium tabular-nums">{(credit || debit).toLocaleString()}{Number(entry.fee_amount || 0) > 0 && Number(entry.fee_amount) < credit - 0.009 && <span className="block text-xs font-normal text-muted-foreground">incl. fees {Number(entry.fee_amount).toLocaleString()}</span>}</td></tr>;
         })}
       </tbody></table></div></div>
       <p className="text-xs text-muted-foreground text-center">Only posted entries appear here. Corrections must use offset or reversal entries.</p>

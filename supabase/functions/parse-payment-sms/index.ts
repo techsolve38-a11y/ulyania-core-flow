@@ -36,6 +36,8 @@ interface Candidate {
   allocation: { penalty: number; interest: number; principal: number; unallocated: number } | null;
   reason: string;
   confident?: boolean;
+  /** How the payment would be split if posted to this candidate. */
+  split?: { loan: number; loan_fees: number; next_loan_fee: number; credit: number; fee_payment: number; fees_due: number };
 }
 
 const PARSE_PROMPT = `You extract payment data from Kenyan payment notification messages (M-Pesa, Equity, KCB, Co-op, Absa, etc.).
@@ -154,15 +156,40 @@ async function findCandidates(service: any, parsed: Parsed, text: string): Promi
       .order("due_date", { ascending: true });
     const list = (loans || []) as any[];
     if (list.length === 0) {
+      const { data: due } = await service.rpc("client_fees_due_before_payout", { _client_id: c.id });
+      const feesDue = Number(due?.to_pay ?? 0);
       candidates.push({ client_id: c.id, client_name: c.name, client_code: c.client_code, loan_id: null,
-        outstanding: 0, allocation: null, reason: "No active loan", confident: false });
+        outstanding: 0, allocation: null,
+        reason: feesDue > 0 ? `No active loan — fees due KES ${feesDue.toLocaleString("en-KE")}` : "No active loan",
+        // A payment equal to the fees due from a clearly matched client is almost certainly the fees.
+        confident: c.id === confidentId && feesDue > 0 && Math.abs(amount - feesDue) < 1,
+        split: { loan: 0, loan_fees: 0, next_loan_fee: 0, credit: 0, fee_payment: amount, fees_due: feesDue } });
       return;
     }
     const loan = list.find((l: any) => l.status === "overdue") || list[0];
     const outstanding = Number(loan.outstanding_principal || 0) + Number(loan.outstanding_interest || 0) + Number(loan.outstanding_penalty || 0);
+    // Same order as posting: loan balance, then unpaid fees on this loan, then next loan's
+    // processing fee (less anything already set aside), then held credit.
+    const toLoan = Math.min(amount, outstanding);
+    let extra = Math.max(0, amount - toLoan);
+    let loanFees = 0, nextFee = 0;
+    if (extra > 0) {
+      const [{ data: unpaid }, { data: held }, { data: feeCfg }] = await Promise.all([
+        service.from("loan_fees").select("amount_due, amount_paid").eq("loan_id", loan.id),
+        service.from("client_credits").select("amount").eq("client_id", c.id).eq("kind", "fee_prepaid").is("applied_loan_id", null),
+        service.from("app_settings").select("value").eq("key", "fees").maybeSingle(),
+      ]);
+      loanFees = Math.min(extra, (unpaid || []).reduce((s2: number, f: any) => s2 + Math.max(0, Number(f.amount_due) - Number(f.amount_paid)), 0));
+      extra -= loanFees;
+      const heldSum = (held || []).reduce((s2: number, h: any) => s2 + Number(h.amount), 0);
+      nextFee = Math.min(extra, Math.max(0, Number(feeCfg?.value?.processingFee ?? 500) - heldSum));
+      extra -= nextFee;
+    }
+    const split = { loan: toLoan, loan_fees: loanFees, next_loan_fee: nextFee, credit: extra, fee_payment: 0, fees_due: 0 };
     candidates.push({
       client_id: c.id, client_name: c.name, client_code: c.client_code, loan_id: loan.id, outstanding,
       allocation: amount > 0 ? allocate(amount, loan) : null,
+      split,
       reason: list.length > 1 ? `${matchedBy}; ${list.length} active loans — check` : (c.id === confidentId ? matchedBy : "Possible name match — check"),
       confident: c.id === confidentId && list.length === 1,
     });

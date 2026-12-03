@@ -13,7 +13,7 @@ export function CollectionsOverview() {
       start.setDate(start.getDate() - 6);
 
       const [txRes, loansRes] = await Promise.all([
-        supabase.from("transactions").select("credit, transaction_date").eq("match_status", "posted").gt("credit", 0).gte("transaction_date", start.toISOString()),
+        supabase.from("transactions").select("credit, fee_amount, transaction_date").eq("match_status", "posted").gt("credit", 0).gte("transaction_date", start.toISOString()),
         supabase.from("loans").select("total_due, due_date").gte("due_date", start.toISOString()).lte("due_date", new Date().toISOString()),
       ]);
 
@@ -27,7 +27,7 @@ export function CollectionsOverview() {
       (txRes.data ?? []).forEach((t: any) => {
         const td = new Date(t.transaction_date);
         const idx = Math.floor((td.getTime() - start.getTime()) / 86400000);
-        if (idx >= 0 && idx < 7) buckets[idx].collected += Number(t.credit || 0);
+        if (idx >= 0 && idx < 7) buckets[idx].collected += Number(t.credit || 0) - Number(t.fee_amount || 0);
       });
       (loansRes.data ?? []).forEach((l: any) => {
         if (!l.due_date) return;

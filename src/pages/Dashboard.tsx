@@ -60,8 +60,8 @@ export default function Dashboard() {
         supabase.from("clients").select("id", { count: "exact", head: true }),
         supabase.from("loan_applications").select("id", { count: "exact", head: true }).in("status", ["applied", "pending", "under_review"]),
         supabase.from("loan_applications").select("id", { count: "exact", head: true }).gte("created_at", todayStart.toISOString()),
-        supabase.from("transactions").select("credit, transaction_date, match_status").gte("transaction_date", todayStart.toISOString()),
-        supabase.from("transactions").select("credit").gte("transaction_date", thirtyAgo.toISOString()).eq("match_status", "posted").gt("credit", 0),
+        supabase.from("transactions").select("credit, fee_amount, transaction_date, match_status").gte("transaction_date", todayStart.toISOString()),
+        supabase.from("transactions").select("credit, fee_amount").gte("transaction_date", thirtyAgo.toISOString()).eq("match_status", "posted").gt("credit", 0),
         supabase.from("loans").select("principal").gte("disbursed_at", todayStart.toISOString()),
         supabase.from("loans").select("id", { count: "exact", head: true }).eq("status", "overdue").gte("updated_at", todayStart.toISOString()),
       ]);
@@ -80,13 +80,16 @@ export default function Dashboard() {
         .reduce((s, l) => s + Number(l.outstanding_principal || 0) + Number(l.outstanding_interest || 0), 0);
       const par30Pct = activePortfolio > 0 ? (par30Outstanding / activePortfolio) * 100 : 0;
 
-      const collected30 = (txMonthRes.data ?? []).reduce((s, t: any) => s + Number(t.credit || 0), 0);
+      // Repayments only: the fee part of a payment is counted separately.
+      const collected30 = (txMonthRes.data ?? []).reduce((s, t: any) => s + Number(t.credit || 0) - Number(t.fee_amount || 0), 0);
+      const fees30 = (txMonthRes.data ?? []).reduce((s, t: any) => s + Number(t.fee_amount || 0), 0);
       const disbursedToday = (loansTodayRes.data ?? []).reduce((s, l: any) => s + Number(l.principal || 0), 0);
       const collectedToday = (txTodayRes.data ?? [])
         .filter((t: any) => t.match_status === "posted" && Number(t.credit || 0) > 0)
-        .reduce((s, t: any) => s + Number(t.credit || 0), 0);
+        .reduce((s, t: any) => s + Number(t.credit || 0) - Number(t.fee_amount || 0), 0);
 
       return {
+        fees30,
         activePortfolio,
         activeClients: clientsRes.count ?? 0,
         par30Pct,
@@ -143,7 +146,7 @@ export default function Dashboard() {
         <MetricCard
           title="Collected (30d)"
           value={metrics ? fmtKES(metrics.collected30) : "—"}
-          change="Posted payments in last 30 days"
+          change={metrics?.fees30 ? `Loan repayments, 30 days · fees ${fmtKES(metrics.fees30)} separate` : "Loan repayments in last 30 days"}
           changeType="positive"
           icon={TrendingUp}
           iconColor="text-success"

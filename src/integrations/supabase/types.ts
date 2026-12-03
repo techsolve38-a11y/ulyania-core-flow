@@ -207,6 +207,78 @@ export type Database = {
         }
         Relationships: []
       }
+      fee_payments: {
+        Row: {
+          amount: number
+          client_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: string
+          loan_id: string | null
+          note: string | null
+          received_at: string
+          source_transaction_id: string | null
+          via: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind: string
+          loan_id?: string | null
+          note?: string | null
+          received_at?: string
+          source_transaction_id?: string | null
+          via: string
+        }
+        Update: {
+          amount?: number
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          loan_id?: string | null
+          note?: string | null
+          received_at?: string
+          source_transaction_id?: string | null
+          via?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fee_payments_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "client_loan_summary"
+            referencedColumns: ["client_id"]
+          },
+          {
+            foreignKeyName: "fee_payments_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fee_payments_loan_id_fkey"
+            columns: ["loan_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fee_payments_source_transaction_id_fkey"
+            columns: ["source_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       loan_applications: {
         Row: {
           approved_at: string | null
@@ -680,6 +752,7 @@ export type Database = {
           credit: number | null
           debit: number | null
           description: string | null
+          fee_amount: number
           id: string
           loan_id: string | null
           match_confidence: number | null
@@ -713,6 +786,7 @@ export type Database = {
           credit?: number | null
           debit?: number | null
           description?: string | null
+          fee_amount?: number
           id?: string
           loan_id?: string | null
           match_confidence?: number | null
@@ -745,6 +819,7 @@ export type Database = {
           credit?: number | null
           debit?: number | null
           description?: string | null
+          fee_amount?: number
           id?: string
           loan_id?: string | null
           match_confidence?: number | null
@@ -941,6 +1016,17 @@ export type Database = {
           _new_due_date?: string
           _penalty_waiver?: number
           _restructure_fee?: number
+        }
+        Returns: string
+      }
+      record_fee_payment: {
+        Args: {
+          _amount: number
+          _client_id: string
+          _description: string
+          _provider_payload?: Json
+          _provider_transaction_id?: string
+          _transaction_date: string
         }
         Returns: string
       }
