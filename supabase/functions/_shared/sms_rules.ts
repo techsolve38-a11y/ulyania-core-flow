@@ -49,6 +49,8 @@ function parseDate(text: string): string | null {
 
 /** Returns a result only when amount, reference code and date were all found. */
 export function parseByRules(text: string): RuleParsed | null {
+  // Money going out (a payout) is never an incoming payment.
+  if (parseOutgoing(text)) return null;
   const t = text.replace(/\s+/g, " ").trim();
 
   const amountM = t.match(/\b(?:KES|Ksh|KSh|KShs?)\.?\s*([\d,]+(?:\.\d{1,2})?)/i);
@@ -95,14 +97,56 @@ export function parseByRules(text: string): RuleParsed | null {
 export function splitMessages(text: string): string[] {
   const t = text.replace(/\r/g, "").trim();
   if (!t) return [];
-  // A new message starts at "Confirmed" (optionally after an M-Pesa code) or "Dear ...",
+  // A new message starts at "Confirmed" (optionally after an M-Pesa code), "Dear ..." or
+  // "Your transaction of" (payouts),
   // after a line ending in "Thank you", or after a blank line.
   const marked = t
-    .replace(/(?:\b[A-Z0-9]{10}\s+)?Confirmed\b|\bDear\s/g, (m) => `\u0000${m}`)
+    .replace(/(?:\b[A-Z0-9]{10}\s+)?Confirmed\b|\bDear\s|\bYour transaction of\b/g, (m) => `\u0000${m}`)
     .replace(/(thank you\.?)[ \t]*(?:\n|(?=[A-Z0-9]))/gi, "$1\u0000")
     .replace(/\n[ \t]*\n/g, "\u0000");
   return marked
     .split("\u0000")
     .map((p) => p.replace(/\s+/g, " ").trim())
     .filter((p) => p.length >= 15);
+}
+
+export interface OutgoingParsed {
+  amount: number;
+  phone: string | null;
+  payee_name: string | null;
+  mpesa_code: string | null;
+  bank_ref: string | null;
+  transaction_date: string | null; // naive Nairobi clock time
+}
+
+/**
+ * Money going OUT of the business account (a payout), e.g.
+ *   "Your transaction of Kshs. 5000.0 has been credited to 2547XXXXXXXX Robai Abonga. Ref. EQA72897F81E7AD.
+ *    MPESA Ref. UG2R39V7LW on 02/07/2026 at 9:00:41."
+ *   "UG2R39V7LW Confirmed. Ksh5,000.00 sent to JANE DOE 0712345678 on 2/7/26 at 9:00 AM. ..."
+ * Returns null when the message is not a payout.
+ */
+export function parseOutgoing(text: string): OutgoingParsed | null {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (!/\b(?:has been credited to|credited to|sent to|paid to)\b/i.test(t)) return null;
+  if (/\breceived\b/i.test(t) && !/credited to/i.test(t)) return null;
+
+  const amountM = t.match(/\b(?:KES|Kshs?|KShs?)\.?\s*([\d,]+(?:\.\d{1,2})?)/i);
+  const amount = amountM ? Number(amountM[1].replace(/,/g, "")) : 0;
+  if (!(amount > 0)) return null;
+
+  const codeM = t.match(/\bMPESA\s+Ref\.?\s+([A-Z0-9]{10})\b/i) || t.match(/^([A-Z0-9]{10})\s+Confirmed/);
+  const mpesa_code = codeM && /[A-Z]/.test(codeM[1]) ? codeM[1].toUpperCase() : null;
+  const bankM = t.match(/\bRef\.?\s+([A-Z0-9]{12,20})\b/);
+  const bank_ref = bankM && bankM[1] !== mpesa_code ? bankM[1] : null;
+
+  let phone: string | null = null, payee: string | null = null;
+  const m = t.match(new RegExp(String.raw`\b(?:credited|sent|paid) to\s+(?:(${PHONE})\s+)?(.+?)(?:\s+(${PHONE}))?(?:\.\s|\s+on\s+\d|\s+Ref\b|$)`, "i"));
+  if (m) {
+    phone = toPhone(m[1] || m[3]);
+    payee = cleanName(m[2]);
+  }
+  if (!phone) phone = toPhone(t.match(new RegExp(PHONE))?.[0]);
+
+  return { amount, phone, payee_name: payee, mpesa_code, bank_ref, transaction_date: parseDate(t) };
 }

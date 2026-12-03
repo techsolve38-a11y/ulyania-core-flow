@@ -13,7 +13,7 @@ import {
   extractNameTokens,
 } from "../_shared/matcher.ts";
 import { callWithFallback, modelList, AI_BUSY_MESSAGE } from "../_shared/ai.ts";
-import { parseByRules, splitMessages } from "../_shared/sms_rules.ts";
+import { parseByRules, parseOutgoing, splitMessages, type OutgoingParsed } from "../_shared/sms_rules.ts";
 import { isBankStatement, parseBankStatement, type StatementLine } from "../_shared/bank_statement.ts";
 
 const MAX_MESSAGES = 60;
@@ -52,7 +52,18 @@ You get a numbered list of messages. Return ONLY a JSON object {"payments": [...
 No commentary. JSON only.`;
 
 type Source = "rules" | "ai" | "statement" | null;
+interface PayoutInfo extends OutgoingParsed {
+  /** disburse: client with an approved application · recorded: already in the system ·
+   *  no_application: client found but nothing approved to disburse · expense: payee isn't a client */
+  status: "disburse" | "recorded" | "no_application" | "expense";
+  client: { id: string; name: string; client_code: string } | null;
+  applications: { id: string; principal: number; loan_type: string | null; duration_weeks: number | null; fees_deducted: number }[];
+  note: string | null;
+}
+
 interface Item {
+  kind?: "payment" | "payout";
+  payout?: PayoutInfo;
   index: number;
   text: string;
   parsed: Parsed | null;
@@ -311,6 +322,55 @@ async function handleStatement(service: any, csv: string): Promise<Response> {
   });
 }
 
+/** Payout: a client's loan disbursement (approved application) or, if the payee isn't a client, an expense. */
+async function resolvePayout(service: any, it: Item): Promise<void> {
+  const po = it.payout!;
+  let clients: any[] = [];
+  if (po.phone) {
+    const local = "0" + po.phone.slice(3);
+    const { data } = await service.from("clients").select("id, name, client_code")
+      .or(`phone.eq.${po.phone},mpesa_phone.eq.${po.phone},phone.eq.${local},mpesa_phone.eq.${local}`);
+    clients = data || [];
+  }
+  if (clients.length === 0 && po.payee_name) {
+    const { data } = await service.rpc("match_clients_by_name", { _query: po.payee_name, _limit: 3 });
+    const list = (data || []).filter((c: any) => (c.similarity ?? 0) >= 0.6);
+    if (list.length && (list.length === 1 || list[0].similarity - list[1].similarity >= 0.15)) clients = [list[0]];
+  }
+  if (clients.length === 0) { po.status = "expense"; po.note = "Payee is not a client"; return; }
+  const c = clients[0];
+  po.client = { id: c.id, name: c.name, client_code: c.client_code };
+
+  const when = po.transaction_date ? new Date(`${po.transaction_date}+03:00`) : new Date();
+  const from = new Date(when.getTime() - 5 * 86400000).toISOString(), to = new Date(when.getTime() + 6 * 86400000).toISOString();
+  const { data: feeRow } = await service.from("app_settings").select("value").eq("key", "fees").maybeSingle();
+  const reg = Number(feeRow?.value?.registrationFee ?? 200), proc = Number(feeRow?.value?.processingFee ?? 500);
+  const deductions = [0, proc, proc + reg, reg];
+  const matches = (principal: number) => deductions.find((d) => Math.abs(principal - d - po.amount) < 1);
+
+  // Already disbursed in the app?
+  const { data: loans } = await service.from("loans").select("id, principal, disbursed_at")
+    .eq("client_id", c.id).neq("status", "reversed").gte("disbursed_at", from).lte("disbursed_at", to);
+  const done = (loans || []).find((l: any) => matches(Number(l.principal)) !== undefined);
+  if (done) { po.status = "recorded"; po.note = `Loan of KES ${Number(done.principal).toLocaleString("en-KE")} already disbursed`; return; }
+
+  const { data: apps } = await service.from("loan_applications")
+    .select("id, principal, loan_type, duration_weeks, status")
+    .eq("client_id", c.id).eq("status", "approved").is("disbursed_loan_id", null).order("created_at", { ascending: false });
+  po.applications = (apps || []).map((a: any) => ({
+    id: a.id, principal: Number(a.principal), loan_type: a.loan_type, duration_weeks: a.duration_weeks,
+    fees_deducted: matches(Number(a.principal)) ?? 0,
+  })).sort((a: any, b: any) => Number(matches(b.principal) !== undefined) - Number(matches(a.principal) !== undefined));
+  if (po.applications.length) {
+    po.status = "disburse";
+    const exact = matches(po.applications[0].principal) !== undefined;
+    po.note = exact ? null : `Amount differs from the approved application (KES ${po.applications[0].principal.toLocaleString("en-KE")}) — check`;
+  } else {
+    po.status = "no_application";
+    po.note = `${c.name} has no approved application to disburse`;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -365,8 +425,15 @@ Deno.serve(async (req) => {
 
     // 1) Known formats: read by rules.
     const items: Item[] = messages.map((m, index) => {
+      const out = parseOutgoing(m);
+      if (out) {
+        return { kind: "payout", index, text: m, source: "rules", error: null, duplicate: null, candidates: [],
+          parsed: { amount: out.amount, phone: out.phone, sender_name: out.payee_name, mpesa_code: out.mpesa_code,
+                    transaction_date: out.transaction_date, raw_summary: `Payout KES ${out.amount.toLocaleString("en-KE")} to ${out.payee_name ?? out.phone ?? "unknown"}` },
+          payout: { ...out, status: "expense", client: null, applications: [], note: null } } as Item;
+      }
       const r = parseByRules(m);
-      return { index, text: m, parsed: r, source: r ? "rules" : null, error: null, duplicate: null, candidates: [] };
+      return { kind: "payment", index, text: m, parsed: r, source: r ? "rules" : null, error: null, duplicate: null, candidates: [] };
     });
 
     // 2) Anything else: one AI request for all of them — unless the caller asked for the
@@ -389,6 +456,11 @@ Deno.serve(async (req) => {
         .or(codes.map((c) => `description.ilike.%${c}%`).join(","));
       for (const d of byDesc || []) for (const c of codes) if ((d.description || "").toUpperCase().includes(c)) known.add(c);
     }
+    const payoutCodes = items.filter((it) => it.kind === "payout" && it.parsed?.mpesa_code).map((it) => it.parsed!.mpesa_code!);
+    if (payoutCodes.length) {
+      const { data: ex } = await service.from("expenses").select("receipt_number").in("receipt_number", payoutCodes);
+      for (const e of ex || []) known.add(String(e.receipt_number).toUpperCase());
+    }
     const seen = new Set<string>();
     for (const it of items) {
       const c = it.parsed?.mpesa_code;
@@ -398,8 +470,9 @@ Deno.serve(async (req) => {
       seen.add(c);
     }
 
-    // 4) Match each to a client + loan, in parallel.
+    // 4) Match each to a client + loan (payments) or decide what a payout is, in parallel.
     await Promise.all(items.map(async (it) => {
+      if (it.kind === "payout") { if (!it.duplicate) await resolvePayout(service, it); return; }
       if (it.parsed && !it.duplicate) it.candidates = await findCandidates(service, it.parsed, it.text);
     }));
 

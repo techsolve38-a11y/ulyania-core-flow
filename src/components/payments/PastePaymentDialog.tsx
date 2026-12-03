@@ -35,7 +35,27 @@ interface Candidate {
 /** Loan choice meaning "this money is fees, not a loan repayment". */
 const FEE = "__fee__";
 
+const EXPENSE_CATEGORIES = [
+  "Office Supplies", "Rent", "Utilities", "Salaries", "Transport", "Communication", "Marketing",
+  "Insurance", "Maintenance", "Legal & Professional", "Bank Charges", "Miscellaneous",
+];
+
+interface PayoutInfo {
+  amount: number;
+  phone: string | null;
+  payee_name: string | null;
+  mpesa_code: string | null;
+  bank_ref: string | null;
+  transaction_date: string | null;
+  status: "disburse" | "recorded" | "no_application" | "expense";
+  client: { id: string; name: string; client_code: string } | null;
+  applications: { id: string; principal: number; loan_type: string | null; duration_weeks: number | null; fees_deducted: number }[];
+  note: string | null;
+}
+
 interface ServerItem {
+  kind?: "payment" | "payout";
+  payout?: PayoutInfo;
   index: number;
   text: string;
   parsed: Parsed | null;
@@ -82,6 +102,9 @@ interface Row extends ServerItem {
   selected: boolean;
   status: RowStatus;
   message: string | null;
+  /** payouts */
+  applicationId?: string | null;
+  expenseCategory?: string | null;
 }
 
 interface Props {
@@ -174,6 +197,52 @@ function SplitLine({ row, loans }: { row: Row; loans?: LoanOpt[] }) {
   return <p className="text-xs text-primary">{parts.join(" · ")}</p>;
 }
 
+/** What a payout will be recorded as: a loan disbursement or an expense. */
+function PayoutControls({ row, locked, onChange }: { row: Row; locked: boolean; onChange: (p: Partial<Row>) => void }) {
+  const po = row.payout!;
+  if (po.status === "disburse") {
+    return (
+      <div className="space-y-1">
+        <p className="text-xs">Loan disbursement to <span className="font-medium">{po.client?.name} ({po.client?.client_code})</span></p>
+        <Select value={row.applicationId ?? ""} onValueChange={(v) => onChange({ applicationId: v, selected: true })} disabled={locked}>
+          <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Approved application" /></SelectTrigger>
+          <SelectContent>
+            {po.applications.map((a) => (
+              <SelectItem key={a.id} value={a.id}>
+                Approved application · KES {a.principal.toLocaleString()} · {a.loan_type ?? "loan"}
+                {a.fees_deducted ? ` (fees ${a.fees_deducted.toLocaleString()} deducted)` : ""}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {po.note && <p className="text-xs text-warning">{po.note}</p>}
+      </div>
+    );
+  }
+  if (po.status === "no_application") {
+    return (
+      <p className="text-xs text-warning">
+        Payout to client {po.client?.name} ({po.client?.client_code}), but there's no approved application to disburse.{" "}
+        <a className="underline" href={`/applications?clientId=${po.client?.id}`}>Create the application</a>, approve it, then paste this again.
+      </p>
+    );
+  }
+  // Not a client: ask which expense category it belongs to.
+  return (
+    <div className="space-y-1">
+      <p className="text-xs">
+        <span className="font-medium">{po.payee_name ?? po.phone ?? "This payee"}</span> isn't a client — record it as an expense under:
+      </p>
+      <Select value={row.expenseCategory ?? ""} onValueChange={(v) => onChange({ expenseCategory: v, selected: true })} disabled={locked}>
+        <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Choose expense category" /></SelectTrigger>
+        <SelectContent>
+          {EXPENSE_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
 export function PastePaymentDialog({ trigger, onPosted }: Props) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -223,6 +292,22 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
     setRows((rs) => rs && rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   const toRow = (it: ServerItem): Row => {
+    if (it.kind === "payout" && it.payout) {
+      const po = it.payout;
+      const exact = po.status === "disburse" && !po.note;
+      return {
+        ...it,
+        duplicate: it.duplicate ?? (po.status === "recorded" ? "already_recorded" : null),
+        clientId: po.client?.id ?? null,
+        loanId: null,
+        amount: po.amount,
+        applicationId: po.applications[0]?.id ?? null,
+        expenseCategory: null,
+        selected: !it.duplicate && exact,
+        status: "ready",
+        message: null,
+      };
+    }
     const usable = it.candidates.filter((c) => c.loan_id);
     const sure = usable.filter((c) => c.confident);
     const feeOnly = it.candidates.filter((c) => !c.loan_id && c.confident);
@@ -321,6 +406,51 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
   const allDone = !!rows && rows.every((r) => r.status === "posted" || !r.selected) && !willRecordCharges
     && (rows.length > 0 || !!statement);
 
+  /** Payout → disburse the approved application, or record an expense. */
+  const postPayout = async (r: Row): Promise<{ ok: boolean; message: string | null }> => {
+    const po = r.payout!;
+    const when = toInstant(po.transaction_date);
+    if (po.status === "disburse") {
+      const app = po.applications.find((a) => a.id === r.applicationId);
+      if (!app) return { ok: false, message: "Pick the application to disburse" };
+      const due = new Date(when);
+      if ((app.loan_type ?? "").toLowerCase().includes("salary")) due.setMonth(due.getMonth() + 1, 2);
+      else due.setDate(due.getDate() + (app.duration_weeks || 4) * 7);
+      const { data: loanId, error } = await supabase.rpc("disburse_approved_loan", {
+        _application_id: app.id,
+        _disbursed_at: when,
+        _due_date: due.toISOString(),
+        _fees_paid_before_payout: true,
+      });
+      if (error) return { ok: false, message: error.message };
+      // Keep the M-Pesa code on the disbursement so the same message is never recorded twice.
+      if (po.mpesa_code && loanId) {
+        await supabase.from("transactions")
+          .update({ provider_transaction_id: po.mpesa_code, payment_provider: "mpesa_payout",
+                    provider_payload: JSON.parse(JSON.stringify({ original_message: r.text, payout: po, tz: "eat" })) })
+          .eq("loan_id", loanId as unknown as string).gt("debit", 0).is("reversal_of", null);
+      }
+      return { ok: true, message: `Loan disbursed to ${po.client?.name}${app.fees_deducted ? ` (KES ${app.fees_deducted.toLocaleString()} fees deducted)` : ""}` };
+    }
+    if (po.status === "expense") {
+      if (!r.expenseCategory) return { ok: false, message: "Choose an expense category" };
+      const { data: { user } } = await supabase.auth.getUser();
+      const { error } = await supabase.from("expenses").insert({
+        expense_date: when,
+        category: r.expenseCategory,
+        description: `Payment to ${po.payee_name ?? po.phone ?? "unknown"}${po.phone && po.payee_name ? ` (${po.phone})` : ""}`,
+        amount: po.amount,
+        payment_method: "M-Pesa",
+        receipt_number: po.mpesa_code,
+        notes: r.text.slice(0, 500),
+        created_by: user?.id ?? null,
+      });
+      if (error) return { ok: false, message: error.message };
+      return { ok: true, message: `Recorded under Expenses → ${r.expenseCategory}` };
+    }
+    return { ok: false, message: po.note ?? "Nothing to record" };
+  };
+
   const handlePostAll = async () => {
     if (!rows) return;
     setPosting(true);
@@ -348,6 +478,13 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       if (!r.selected || r.status === "posted") continue;
+      if (r.kind === "payout" && r.payout) {
+        update(i, { status: "posting", message: null });
+        const res = await postPayout(r);
+        if (res.ok) { ok++; update(i, { status: "posted", selected: false, message: res.message }); }
+        else { failed++; update(i, { status: "failed", message: res.message }); }
+        continue;
+      }
       // An incomplete row never blocks the others: flag it and carry on.
       if (!r.loanId || !r.clientId || !(r.amount > 0)) {
         skipped++;
@@ -481,7 +618,9 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
                     <Checkbox
                       className="mt-1"
                       checked={r.selected}
-                      disabled={locked || !r.parsed || !!r.duplicate || !r.loanId || !(r.amount > 0)}
+                      disabled={locked || !r.parsed || !!r.duplicate || !(r.amount > 0) || (r.kind === "payout"
+                        ? !(r.payout?.status === "disburse" ? r.applicationId : r.payout?.status === "expense" ? r.expenseCategory : false)
+                        : !r.loanId)}
                       onCheckedChange={(v) => update(i, { selected: !!v, status: r.status === "failed" ? "ready" : r.status, message: null })}
                       aria-label="Post this payment"
                     />
@@ -496,15 +635,18 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
                         {r.parsed?.mpesa_code && <span className="font-mono text-xs text-muted-foreground">{r.parsed.mpesa_code}</span>}
                         <span className="truncate">{r.parsed?.sender_name ?? r.parsed?.phone ?? ""}</span>
                         {r.source === "ai" && <Badge variant="outline" className="text-[10px]">read by AI — check</Badge>}
+                        {r.kind === "payout" && <Badge variant="secondary" className="text-[10px]">Money out</Badge>}
                       </div>
 
                       {r.status === "posted" ? (
-                        <p className="text-xs text-success flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Posted</p>
+                        <p className="text-xs text-success flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> {r.kind === "payout" && r.message ? r.message : "Posted"}</p>
                       ) : r.duplicate ? (
                         <p className="text-xs text-muted-foreground flex items-center gap-1">
                           <AlertTriangle className="w-3.5 h-3.5" />
                           {r.duplicate === "already_recorded" ? "Already recorded — skipped" : "Same code appears twice in this paste — skipped"}
                         </p>
+                      ) : r.kind === "payout" && r.payout ? (
+                        <PayoutControls row={r} locked={locked} onChange={(patch) => update(i, patch)} />
                       ) : r.error === "needs_ai" ? (
                         <p className="text-xs text-muted-foreground flex items-center gap-1">
                           <Loader2 className="w-3.5 h-3.5 animate-spin" /> Unusual message — reading with AI… You can post the others meanwhile.
@@ -564,7 +706,7 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
                       {r.status === "ready" && r.message && (
                         <p className="text-xs text-muted-foreground">{r.message}</p>
                       )}
-                      {(!r.clientId || (!r.selected && r.candidates.length > 0 && !r.candidates.some((c) => c.confident))) && r.parsed && !r.duplicate && r.status !== "posted" && r.status !== "failed" && (
+                      {(!r.clientId || (!r.selected && r.candidates.length > 0 && !r.candidates.some((c) => c.confident))) && r.kind !== "payout" && r.parsed && !r.duplicate && r.status !== "posted" && r.status !== "failed" && (
                         <p className="text-xs text-warning">
                           {r.candidates.length > 1 ? "Several possible clients — pick the right one." : r.candidates.length === 1 ? "Possible match — check, then tick." : "No client matched — pick one."}
                         </p>
@@ -626,7 +768,7 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
                 <Button onClick={handlePostAll} disabled={posting || (toPost.length === 0 && !willRecordCharges)}>
                   {posting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
                   {toPost.length > 0 || !willRecordCharges
-                    ? `Post ${toPost.length} payment${toPost.length === 1 ? "" : "s"} (${kes(totalToPost)})${willRecordCharges ? " + charges" : ""}`
+                    ? `Post ${toPost.length} ${toPost.some((r) => r.kind === "payout") ? "item" : "payment"}${toPost.length === 1 ? "" : "s"}${toPost.some((r) => r.kind === "payout") ? "" : ` (${kes(totalToPost)})`}${willRecordCharges ? " + charges" : ""}`
                     : `Record ${newCharges.length} bank charges`}
                 </Button>
               )}
