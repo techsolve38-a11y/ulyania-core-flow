@@ -26,10 +26,29 @@ export default function Auth() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({
-      email: loginEmail,
-      password: loginPassword,
-    });
+    let error: { message: string } | null = null;
+    try {
+      const res = await Promise.race([
+        supabase.auth.signInWithPassword({ email: loginEmail, password: loginPassword }),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 20000)),
+      ]);
+      error = res.error;
+    } catch {
+      setLoading(false);
+      toast.error("Signing in is taking too long. Check your connection, then try again.", {
+        duration: 15000,
+        action: {
+          label: "Reset & retry",
+          onClick: () => {
+            try {
+              for (const k of Object.keys(localStorage)) if (k.startsWith("sb-") && k.includes("auth-token")) localStorage.removeItem(k);
+            } catch { /* storage blocked */ }
+            window.location.reload();
+          },
+        },
+      });
+      return;
+    }
     setLoading(false);
     if (error) {
       toast.error(error.message);
