@@ -25,7 +25,7 @@ const RULES: { field: keyof ApplicantFields; test: RegExp; skip?: RegExp }[] = [
   { field: "net_salary", test: /salary|income|net\s*pay|gross\s*pay|earn/i, skip: /\b(date|day|when|bank)\b/i },
   { field: "amount", test: /amount|how\s+much|loan\s+(applied|requested|required|needed)|borrow/i, skip: /salary|income|pay\b|earn/i },
   { field: "employer", test: /employer|company|organi[sz]ation|institution|place\s+of\s+work|where\s+do\s+you\s+work|work\s*place|ministry|school/i, skip: /\b(phone|e-?mail|address|contact|location)\b/i },
-  { field: "name", test: /\bname\b/i, skip: OTHER_PERSON },
+  { field: "name", test: /\bnames?\b/i, skip: OTHER_PERSON },
   { field: "location", test: /location|residen|address|town|county|estate|where\s+do\s+you\s+live/i, skip: /e-?mail|employer|company|work/i },
   { field: "purpose", test: /purpose|reason|what\s+.*\bfor\b|use\s+of/i },
 ];
