@@ -9,6 +9,7 @@ import {
   BookOpen,
   BarChart3,
   Settings,
+  History,
   Upload,
   Receipt,
   Inbox,
@@ -19,7 +20,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type NavItem = { name: string; href: string; icon: LucideIcon; staffOnly?: boolean };
+type NavItem = { name: string; href: string; icon: LucideIcon; staffOnly?: boolean; adminOnly?: boolean };
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -42,6 +43,7 @@ const moreNav: NavItem[] = [
   { name: "Reconciliation", href: "/reconciliation", icon: Inbox, staffOnly: true },
   { name: "Reports", href: "/reports", icon: BarChart3 },
   { name: "Import Data", href: "/import", icon: Upload },
+  { name: "Activity Log", href: "/activity", icon: History, adminOnly: true },
   { name: "Settings", href: "/settings", icon: Settings, staffOnly: true },
 ];
 
@@ -95,7 +97,7 @@ export function MobileNav() {
               <SheetTitle>More</SheetTitle>
             </SheetHeader>
             <div className="grid grid-cols-2 gap-2 mt-4">
-              {moreNav.filter((item) => !(item.staffOnly && user?.role === "field_officer")).map((item) => (
+              {moreNav.filter((item) => !(item.staffOnly && user?.role === "field_officer") && !(item.adminOnly && user?.role !== "admin")).map((item) => (
                 <NavLink
                   key={item.name}
                   to={item.href}

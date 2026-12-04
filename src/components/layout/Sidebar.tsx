@@ -7,6 +7,7 @@ import {
   BookOpen,
   BarChart3,
   Settings,
+  History,
   Building2,
   Upload,
   Receipt,
@@ -18,7 +19,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type NavItem = { name: string; href: string; icon: LucideIcon; staffOnly?: boolean };
+type NavItem = { name: string; href: string; icon: LucideIcon; staffOnly?: boolean; adminOnly?: boolean };
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
@@ -38,6 +39,7 @@ const navigation: NavItem[] = [
   { name: "Reconciliation", href: "/reconciliation", icon: HandCoins, staffOnly: true },
   { name: "Reports", href: "/reports", icon: BarChart3 },
   { name: "Import Data", href: "/import", icon: Upload },
+  { name: "Activity Log", href: "/activity", icon: History, adminOnly: true },
   { name: "Settings", href: "/settings", icon: Settings, staffOnly: true },
 ];
 
@@ -70,7 +72,7 @@ export function Sidebar() {
       {/* Navigation */}
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
         {navigation
-          .filter((item) => !(item.staffOnly && user?.role === "field_officer"))
+          .filter((item) => !(item.staffOnly && user?.role === "field_officer") && !(item.adminOnly && user?.role !== "admin"))
           .map((item) => {
           const isActive = location.pathname === item.href;
           return (

@@ -36,6 +36,43 @@ export type Database = {
         }
         Relationships: []
       }
+      audit_log: {
+        Row: {
+          action: string
+          at: string
+          changes: Json | null
+          id: number
+          record_id: string | null
+          source: string
+          summary: string
+          table_name: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          at?: string
+          changes?: Json | null
+          id?: number
+          record_id?: string | null
+          source?: string
+          summary: string
+          table_name: string
+          user_id?: string | null
+        }
+        Update: {
+          action?: string
+          at?: string
+          changes?: Json | null
+          id?: number
+          record_id?: string | null
+          source?: string
+          summary?: string
+          table_name?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       client_credits: {
         Row: {
           amount: number
@@ -909,6 +946,26 @@ export type Database = {
     }
     Functions: {
       admin_delete_loan: { Args: { _application_id: string }; Returns: string }
+      admin_sign_in_history: {
+        Args: { _since?: string }
+        Returns: {
+          action: string
+          at: string
+          email: string
+          ip: string
+          user_id: string
+        }[]
+      }
+      admin_staff_directory: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          deleted: boolean
+          email: string
+          name: string
+          role: string
+          user_id: string
+        }[]
+      }
       apply_overdue_penalties: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -920,6 +977,10 @@ export type Database = {
       approve_loan_restructure: {
         Args: { _note?: string; _restructure_id: string }
         Returns: Json
+      }
+      audit_summary: {
+        Args: { _op: string; _table: string; n: Json; o: Json }
+        Returns: string
       }
       can_access_clients: { Args: { _user_id: string }; Returns: boolean }
       can_modify_transactions: { Args: { _user_id: string }; Returns: boolean }

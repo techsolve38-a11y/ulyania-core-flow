@@ -18,6 +18,7 @@ import Ledger from "@/pages/Ledger";
 import Reports from "@/pages/Reports";
 import Settings from "@/pages/Settings";
 import ImportData from "@/pages/ImportData";
+import ActivityLog from "@/pages/ActivityLog";
 import Suspense from "@/pages/Suspense";
 import Reconciliation from "@/pages/Reconciliation";
 import MyCollections from "@/pages/MyCollections";
@@ -61,6 +62,7 @@ const App = () => (
             <Route path="/reports" element={<Reports />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/import" element={<ImportData />} />
+            <Route path="/activity" element={<ActivityLog />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>
