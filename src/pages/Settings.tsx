@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import { Shield, CreditCard, MessageSquare, Users, Building2, Gauge } from "lucide-react";
+import { Shield, CreditCard, MessageSquare, Users, Building2, Gauge, FileInput } from "lucide-react";
+import { GoogleFormDialog } from "@/components/settings/GoogleFormDialog";
 import { LoanLimitsDialog } from "@/components/settings/LoanLimitsDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,6 +34,7 @@ export default function Settings() {
   const [usersDialogOpen, setUsersDialogOpen] = useState(false);
   const [productsDialogOpen, setProductsDialogOpen] = useState(false);
   const [limitsDialogOpen, setLimitsDialogOpen] = useState(false);
+  const [formDialogOpen, setFormDialogOpen] = useState(false);
 
   const {
     loading,
@@ -328,6 +330,28 @@ export default function Settings() {
         </CardContent>
       </Card>
 
+      {/* Google Form */}
+      {currentUser?.role === "admin" && (
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                <FileInput className="w-5 h-5 text-primary" />
+              </div>
+              <div>
+                <CardTitle>Google Form</CardTitle>
+                <CardDescription>Salary-loan applications from a Google Form go straight to Review Applications</CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <Button variant="outline" size="sm" onClick={() => setFormDialogOpen(true)}>
+              Connect a form
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Users & Roles */}
       <Card>
         <CardHeader>
@@ -369,6 +393,7 @@ export default function Settings() {
       </Card>
 
       {/* Dialogs */}
+      <GoogleFormDialog open={formDialogOpen} onOpenChange={setFormDialogOpen} />
       <OrganizationDialog
         open={orgDialogOpen}
         onOpenChange={setOrgDialogOpen}

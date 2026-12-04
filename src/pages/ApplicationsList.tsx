@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Search, CheckCircle, XCircle, Eye, Clock } from "lucide-react";
+import { Search, CheckCircle, XCircle, Eye, Clock, AlertTriangle, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
@@ -136,6 +136,14 @@ export default function ApplicationsList() {
                         {(app.clients as any)?.name || app.client_code}
                       </span>
                       {getStatusBadge(app.status)}
+                      {(app.documents as any)?.source === "google_form" && (
+                        <Badge variant="outline" className="text-[10px]">Google Form</Badge>
+                      )}
+                      {app.status === "applied" && ((app.documents as any)?.flags?.length ?? 0) > 0 && (
+                        <Badge variant="outline" className="text-[10px] border-warning text-warning">
+                          <AlertTriangle className="w-3 h-3 mr-1" />{(app.documents as any).flags.length} to check
+                        </Badge>
+                      )}
                     </div>
                     <div className="flex gap-4 text-sm text-muted-foreground">
                       <span>{app.client_code}</span>
@@ -179,7 +187,7 @@ export default function ApplicationsList() {
 
       {/* Review Dialog */}
       <Dialog open={!!selectedApp} onOpenChange={() => setSelectedApp(null)}>
-        <DialogContent>
+        <DialogContent className="grid-cols-[minmax(0,1fr)] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Application Review</DialogTitle>
             <DialogDescription>
@@ -224,6 +232,7 @@ export default function ApplicationsList() {
                   <div className="mt-1">{getStatusBadge(selectedApp.status)}</div>
                 </div>
               </div>
+              <GoogleFormDetails documents={selectedApp.documents} />
             </div>
           )}
           {selectedApp?.status === "applied" && (
@@ -242,6 +251,48 @@ export default function ApplicationsList() {
         </DialogContent>
       </Dialog>
       {approveDialog}
+    </div>
+  );
+}
+
+function GoogleFormDetails({ documents }: { documents: any }) {
+  if (documents?.source !== "google_form") return null;
+  const flags: string[] = documents.flags ?? [];
+  const answers: { question: string; answer: string }[] = documents.answers ?? [];
+  const links: string[] = documents.file_links ?? [];
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-xs text-muted-foreground">
+        From the Google Form
+        {documents.submitted_at && `, sent ${new Date(documents.submitted_at).toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Nairobi" })}`}
+      </p>
+      {flags.length > 0 && (
+        <div className="rounded-md border border-warning/40 bg-warning/10 p-3 space-y-1">
+          {flags.map((f) => (
+            <p key={f} className="flex gap-2"><AlertTriangle className="w-4 h-4 shrink-0 text-warning mt-0.5" />{f}</p>
+          ))}
+        </div>
+      )}
+      {links.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {links.map((l, i) => (
+            <a key={l} href={l} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline text-xs">
+              <FileText className="w-3 h-3" /> Uploaded file {i + 1}
+            </a>
+          ))}
+        </div>
+      )}
+      <details>
+        <summary className="cursor-pointer text-primary">All form answers ({answers.length})</summary>
+        <dl className="mt-2 space-y-2">
+          {answers.map((a, i) => (
+            <div key={i}>
+              <dt className="text-muted-foreground text-xs">{a.question}</dt>
+              <dd className="break-words">{/drive\.google\.com/.test(a.answer) ? "See uploaded files above" : a.answer || "—"}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
     </div>
   );
 }

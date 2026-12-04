@@ -319,6 +319,28 @@ export type Database = {
           },
         ]
       }
+      integration_tokens: {
+        Row: {
+          name: string
+          token: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          name: string
+          token: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          name?: string
+          token?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       loan_applications: {
         Row: {
           approved_at: string | null
@@ -946,6 +968,7 @@ export type Database = {
     }
     Functions: {
       admin_delete_loan: { Args: { _application_id: string }; Returns: string }
+      admin_google_form_token: { Args: { _rotate?: boolean }; Returns: string }
       admin_sign_in_history: {
         Args: { _since?: string }
         Returns: {

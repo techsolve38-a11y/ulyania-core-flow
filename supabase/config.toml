@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.tuma-webhook]
 verify_jwt = false
+
+[functions.google-form-application]
+verify_jwt = false
