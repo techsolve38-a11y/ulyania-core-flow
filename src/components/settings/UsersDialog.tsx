@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Trash2, Loader2, Eye, EyeOff } from "lucide-react";
+import { Plus, Trash2, Loader2, Eye, EyeOff, KeyRound, Copy } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -33,6 +33,37 @@ export function UsersDialog({ open, onOpenChange, users, onUsersChanged }: Users
   const [isCreating, setIsCreating] = useState(false);
   const [updatingRole, setUpdatingRole] = useState<string | null>(null);
   const [deletingUser, setDeletingUser] = useState<string | null>(null);
+  const [resetFor, setResetFor] = useState<{ id: string; name: string } | null>(null);
+  const [resetPw, setResetPw] = useState("");
+  const [resetting, setResetting] = useState(false);
+  const [resetDone, setResetDone] = useState(false);
+
+  const makePassword = () => {
+    const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+    const bytes = crypto.getRandomValues(new Uint8Array(10));
+    return Array.from(bytes, (b) => chars[b % chars.length]).join("");
+  };
+  const openReset = (id: string, name: string) => {
+    setResetFor({ id, name }); setResetPw(makePassword()); setResetDone(false);
+  };
+  const resetPassword = async () => {
+    if (!resetFor) return;
+    if (resetPw.length < 8) { toast.error("Use at least 8 characters"); return; }
+    setResetting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("manage-users", {
+        body: { action: "reset_password", user_id: resetFor.id, password: resetPw },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      setResetDone(true);
+      toast.success(`Password changed for ${resetFor.name}`);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to reset password");
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const addUser = async () => {
     if (!newUserName.trim() || !newUserEmail.trim() || !newUserPassword.trim()) {
@@ -217,6 +248,16 @@ export function UsersDialog({ open, onOpenChange, users, onUsersChanged }: Users
                   <Button
                     variant="ghost"
                     size="icon"
+                    className="h-8 w-8"
+                    title="Reset password"
+                    aria-label={`Reset password for ${user.name}`}
+                    onClick={() => openReset(user.id, user.name)}
+                  >
+                    <KeyRound className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     className="h-8 w-8 text-destructive"
                     onClick={() => removeUser(user.id, user.name)}
                     disabled={deletingUser === user.id}
@@ -234,6 +275,51 @@ export function UsersDialog({ open, onOpenChange, users, onUsersChanged }: Users
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      <Dialog open={!!resetFor} onOpenChange={(o) => { if (!o) setResetFor(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reset password for {resetFor?.name}</DialogTitle>
+          </DialogHeader>
+          {resetDone ? (
+            <div className="space-y-3 text-sm">
+              <p>Done. Give {resetFor?.name} this password. It works right away:</p>
+              <div className="flex gap-2">
+                <Input readOnly value={resetPw} className="font-mono" />
+                <Button variant="outline" size="icon" aria-label="Copy password"
+                  onClick={() => navigator.clipboard.writeText(resetPw).then(() => toast.success("Copied"), () => toast.error("Copy it by hand"))}>
+                  <Copy className="w-4 h-4" />
+                </Button>
+              </div>
+              <p className="text-muted-foreground text-xs">
+                Share it privately (not in a group chat). This password won't be shown again, but you can reset it any time.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3 text-sm">
+              <p className="text-muted-foreground">
+                Their old password stops working. A random password is filled in; you can type your own instead (at least 8 characters).
+              </p>
+              <div className="flex gap-2">
+                <Input value={resetPw} onChange={(e) => setResetPw(e.target.value)} className="font-mono" />
+                <Button variant="outline" onClick={() => setResetPw(makePassword())}>New</Button>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            {resetDone ? (
+              <Button onClick={() => setResetFor(null)}>Close</Button>
+            ) : (
+              <>
+                <Button variant="outline" onClick={() => setResetFor(null)}>Cancel</Button>
+                <Button onClick={resetPassword} disabled={resetting || resetPw.length < 8}>
+                  {resetting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />} Set password
+                </Button>
+              </>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }

@@ -177,6 +177,24 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ success: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
+    if (action === "reset_password") {
+      const { user_id, password } = payload;
+      const json = (status: number, body: unknown) =>
+        new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      if (!user_id || typeof password !== "string" || password.length < 8) {
+        return json(400, { error: "The new password must be at least 8 characters" });
+      }
+      const { data: target, error: updErr } = await supabaseAdmin.auth.admin.updateUserById(user_id, { password });
+      if (updErr) return json(400, { error: `Couldn't change the password: ${updErr.message}` });
+      const { data: prof } = await supabaseAdmin.from("profiles").select("full_name").eq("user_id", user_id).maybeSingle();
+      const who = prof?.full_name || target.user?.email || "a staff member";
+      await supabaseAdmin.from("audit_log").insert({
+        user_id: caller.id, action: "updated", table_name: "user_roles", record_id: user_id,
+        summary: `Reset the password for ${who}`,
+      });
+      return json(200, { success: true });
+    }
+
     if (action === "delete") {
       const { user_id } = payload;
 
