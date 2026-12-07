@@ -3,6 +3,8 @@ import { Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import type { Session } from "@supabase/supabase-js";
+import { IdleSignOut } from "@/components/auth/IdleSignOut";
+import { IDLE_MS, idleFor, idleSignOut } from "@/lib/idle";
 
 const CHECK_TIMEOUT_MS = 10_000;
 
@@ -31,6 +33,8 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     try {
       const { data: { session } } = await withTimeout(supabase.auth.getSession(), CHECK_TIMEOUT_MS);
       if (!session) { setSession(null); return; }
+      // Left signed in but untouched (tab closed, phone asleep): sign out instead of resuming.
+      if (idleFor() >= IDLE_MS) { await idleSignOut(); return; }
       const { data, error } = await withTimeout(supabase.auth.getUser(), CHECK_TIMEOUT_MS);
       if (error || !data.user) {
         await supabase.auth.signOut({ scope: "local" }).catch(() => {});
@@ -86,5 +90,5 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/auth" replace />;
   }
 
-  return <>{children}</>;
+  return <>{children}<IdleSignOut /></>;
 }

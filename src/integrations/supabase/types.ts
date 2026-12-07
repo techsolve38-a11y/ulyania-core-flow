@@ -1080,6 +1080,7 @@ export type Database = {
         Args: { _loan_id: string }
         Returns: number
       }
+      log_idle_sign_out: { Args: { _minutes: number }; Returns: undefined }
       match_clients_by_name: {
         Args: { _limit?: number; _query: string }
         Returns: {

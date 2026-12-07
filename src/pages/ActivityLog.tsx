@@ -226,8 +226,8 @@ export default function ActivityLog() {
                 <div key={i} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 text-sm">
                   <div className="sm:w-44 shrink-0 text-xs text-muted-foreground">{fmt(r.at)}</div>
                   <div className="sm:w-48 shrink-0 font-medium">{name(r.user_id, r.email)}</div>
-                  <div className="flex-1">
-                    {({ login: "Signed in", logout: "Signed out", user_recovery_requested: "Asked for a password reset", user_updated_password: "Changed password" } as Record<string, string>)[r.action] ?? r.action}
+                  <div className={`flex-1 ${r.action === "idle_logout" ? "text-muted-foreground" : ""}`}>
+                    {({ login: "Signed in", logout: "Signed out", idle_logout: "Signed out automatically (inactive)", user_recovery_requested: "Asked for a password reset", user_updated_password: "Changed password" } as Record<string, string>)[r.action] ?? r.action}
                   </div>
                   <div className="text-xs text-muted-foreground font-mono">{r.ip}</div>
                 </div>

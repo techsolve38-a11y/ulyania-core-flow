@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Eye, EyeOff } from "lucide-react";
 import { InstallAppButton } from "@/components/InstallAppButton";
+import { IDLE_MINUTES, markActive, hasIdleNotice, clearIdleNotice } from "@/lib/idle";
 
 export default function Auth() {
   const navigate = useNavigate();
@@ -22,6 +23,8 @@ export default function Auth() {
   const [forgotEmail, setForgotEmail] = useState("");
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showSignupPassword, setShowSignupPassword] = useState(false);
+
+  const [idleNotice] = useState(hasIdleNotice);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,6 +56,8 @@ export default function Auth() {
     if (error) {
       toast.error(error.message);
     } else {
+      markActive();
+      clearIdleNotice();
       navigate("/");
     }
   };
@@ -105,6 +110,11 @@ export default function Auth() {
           <CardDescription>Sign in to manage your loans</CardDescription>
         </CardHeader>
         <CardContent>
+          {idleNotice && (
+            <p role="status" className="mb-4 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
+              You were signed out after {IDLE_MINUTES} minutes without activity. Sign in again to continue.
+            </p>
+          )}
           {forgotOpen ? (
             <form onSubmit={handleForgot} className="space-y-4 pt-2">
               <div className="space-y-2">
