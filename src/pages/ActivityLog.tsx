@@ -94,7 +94,7 @@ export default function ActivityLog() {
     },
   });
 
-  const { data: actions, isLoading: loadingActions } = useQuery({
+  const { data: actions, isLoading: loadingActions, error: actionsError } = useQuery({
     queryKey: ["audit-log", type, since, who],
     enabled: isAdmin && tab === "actions",
     queryFn: async () => {
@@ -108,7 +108,7 @@ export default function ActivityLog() {
     },
   });
 
-  const { data: signIns, isLoading: loadingSignIns } = useQuery({
+  const { data: signIns, isLoading: loadingSignIns, error: signInsError } = useQuery({
     queryKey: ["sign-ins", since],
     enabled: isAdmin && tab === "signins",
     queryFn: async () => {
@@ -150,6 +150,7 @@ export default function ActivityLog() {
   };
 
   const busy = tab === "actions" ? loadingActions : loadingSignIns;
+  const loadError = (tab === "actions" ? actionsError : signInsError) as Error | null;
   const count = tab === "actions" ? shownActions.length : shownSignIns.length;
 
   return (
@@ -204,6 +205,8 @@ export default function ActivityLog() {
         <CardContent className="p-0">
           {busy ? (
             <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+          ) : loadError ? (
+            <p className="py-12 px-4 text-center text-destructive">Couldn't load this list: {loadError.message}</p>
           ) : count === 0 ? (
             <p className="py-12 text-center text-muted-foreground">Nothing in this period.</p>
           ) : tab === "actions" ? (
