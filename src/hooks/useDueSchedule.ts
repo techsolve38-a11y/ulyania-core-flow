@@ -7,7 +7,10 @@ export interface DueEntry {
   clientName: string;
   clientCode: string;
   loanType: string;
+  /** Still unpaid for this installment */
   amount: number;
+  /** The installment as scheduled (paid + unpaid) */
+  scheduled: number;
   outstanding: number;
   date: Date;
 }
@@ -15,8 +18,12 @@ export interface DueEntry {
 export interface DayBucket {
   date: Date;
   entries: DueEntry[];
+  /** Scheduled for the day */
   expected: number;
+  /** Paid toward the day's installments */
   collected: number;
+  /** Still unpaid for the day */
+  left: number;
 }
 
 const startOfDay = (d: Date) => {
@@ -40,27 +47,20 @@ export function useDueSchedule() {
     queryKey: ["dashboard", "due-schedule"],
     queryFn: async () => {
       const weekStart = startOfWeek();
-      const weekEnd = new Date(weekStart);
-      weekEnd.setDate(weekEnd.getDate() + 7);
 
-      const [loansRes, clientsRes, appsRes, txRes] = await Promise.all([
+      const [loansRes, clientsRes, appsRes] = await Promise.all([
         supabase
           .from("loans")
           .select(
             "id, client_id, client_code, total_due, outstanding_principal, outstanding_interest, outstanding_penalty, disbursed_at, due_date, status, loan_application_id",
           )
-          .in("status", ["active", "overdue"]),
+          // Unpaid loans, plus loans repaid in full that still had installments this week or later.
+          .or(`status.in.(active,overdue),and(status.eq.closed,due_date.gte.${weekStart.toISOString()})`),
         supabase.from("clients").select("id, name, client_code"),
         supabase.from("loan_applications").select("id, disbursed_loan_id, duration_weeks, loan_type"),
-        supabase
-          .from("transactions")
-          .select("credit, transaction_date, match_status")
-          .eq("match_status", "posted")
-          .gte("transaction_date", weekStart.toISOString())
-          .lt("transaction_date", weekEnd.toISOString()),
       ]);
 
-      for (const result of [loansRes, clientsRes, appsRes, txRes]) {
+      for (const result of [loansRes, clientsRes, appsRes]) {
         if (result.error) throw result.error;
       }
       const clientMap = new Map((clientsRes.data ?? []).map((c: any) => [c.id, c]));
@@ -78,7 +78,8 @@ export function useDueSchedule() {
           Number(l.outstanding_principal || 0) +
           Number(l.outstanding_interest || 0) +
           Number(l.outstanding_penalty || 0);
-        if (outstanding <= 0) return;
+        const closed = l.status === "closed";
+        if (outstanding <= 0 && !closed) return;
 
         const app = appByLoan.get(l.id) ?? (l.loan_application_id ? appById.get(l.loan_application_id) : null);
         const loanType = app?.loan_type ?? "loan";
@@ -96,7 +97,10 @@ export function useDueSchedule() {
         const weeks = Number(app?.duration_weeks ?? 0);
 
         if (isSalary || !l.disbursed_at || weeks <= 0) {
-          if (l.due_date) entries.push({ ...base, amount: Number(l.total_due || 0), date: new Date(l.due_date) });
+          if (l.due_date) {
+            const scheduled = Math.max(Number(l.total_due || 0), outstanding);
+            entries.push({ ...base, amount: closed ? 0 : outstanding, scheduled, date: new Date(l.due_date) });
+          }
           return;
         }
 
@@ -108,43 +112,37 @@ export function useDueSchedule() {
         const installment = baseDue / weeks;
         const baseOutstanding =
           Number(l.outstanding_principal || 0) + Number(l.outstanding_interest || 0);
-        let paidPool = Math.max(0, baseDue - baseOutstanding);
+        let paidPool = closed ? baseDue : Math.max(0, baseDue - baseOutstanding);
         const start = new Date(l.disbursed_at);
         for (let i = 1; i <= weeks; i++) {
           const applied = Math.min(paidPool, installment);
           paidPool -= applied;
           const remaining = installment - applied;
-          if (remaining <= 0.009) continue; // week already fully repaid
           const d = new Date(start);
           d.setDate(d.getDate() + i * 7);
-          entries.push({ ...base, amount: remaining, date: d });
+          // Fully repaid weeks are kept (amount 0) so the week shows them as paid.
+          entries.push({ ...base, amount: remaining > 0.009 ? remaining : 0, scheduled: installment, date: d });
         }
-      });
-
-      const collectedByDay = new Map<number, number>();
-      (txRes.data ?? []).forEach((t: any) => {
-        const k = dayKey(new Date(t.transaction_date));
-        collectedByDay.set(k, (collectedByDay.get(k) ?? 0) + Number(t.credit || 0));
       });
 
       const week: DayBucket[] = Array.from({ length: 7 }, (_, i) => {
         const d = new Date(weekStart);
         d.setDate(d.getDate() + i);
-        const dayEntries = entries.filter((e) => dayKey(e.date) === dayKey(d));
-        return {
-          date: d,
-          entries: dayEntries,
-          expected: dayEntries.reduce((s, e) => s + e.amount, 0),
-          collected: collectedByDay.get(dayKey(d)) ?? 0,
-        };
+        const dayEntries = entries
+          .filter((e) => dayKey(e.date) === dayKey(d))
+          .sort((a, b) => b.amount - a.amount || b.scheduled - a.scheduled);
+        const expected = dayEntries.reduce((s, e) => s + e.scheduled, 0);
+        const left = dayEntries.reduce((s, e) => s + e.amount, 0);
+        return { date: d, entries: dayEntries, expected, left, collected: Math.max(0, expected - left) };
       });
 
       const today = dayKey(new Date());
-      const dueToday = entries
+      const unpaid = entries.filter((e) => e.amount > 0);
+      const dueToday = unpaid
         .filter((e) => dayKey(e.date) === today)
         .sort((a, b) => b.amount - a.amount);
 
-      const overdue = entries
+      const overdue = unpaid
         .filter((e) => dayKey(e.date) < today)
         .sort((a, b) => a.date.getTime() - b.date.getTime());
 

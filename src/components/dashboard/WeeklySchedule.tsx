@@ -15,7 +15,7 @@ export function WeeklySchedule() {
   const week = data?.week ?? [];
   const expected = week.reduce((s, d) => s + d.expected, 0);
   const collected = week.reduce((s, d) => s + d.collected, 0);
-  const remaining = Math.max(0, expected - collected);
+  const remaining = week.reduce((s, d) => s + d.left, 0);
   const todayKey = new Date().toDateString();
 
   return (
@@ -32,7 +32,7 @@ export function WeeklySchedule() {
           <p className="text-sm font-semibold text-foreground">{fmt(expected)}</p>
         </div>
         <div className="rounded-lg bg-muted/50 p-2">
-          <p className="text-xs text-muted-foreground">Collected</p>
+          <p className="text-xs text-muted-foreground">Paid</p>
           <p className="text-sm font-semibold text-success">{fmt(collected)}</p>
         </div>
         <div className="rounded-lg bg-muted/50 p-2">
@@ -47,7 +47,8 @@ export function WeeklySchedule() {
         <div className="space-y-1">
           {week.map((d, i) => {
             const isToday = d.date.toDateString() === todayKey;
-            const left = Math.max(0, d.expected - d.collected);
+            const left = d.left;
+            const owing = d.entries.filter((e) => e.amount > 0).length;
             return (
               <div key={i} className={cn("rounded-lg border border-transparent", isToday && "border-primary/40 bg-primary/5")}>
                 <button
@@ -62,7 +63,11 @@ export function WeeklySchedule() {
                       {DAYS[i]} {d.date.getDate()}/{d.date.getMonth() + 1}
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      {d.entries.length} {d.entries.length === 1 ? "client" : "clients"}
+                      {d.entries.length === 0
+                        ? "0 clients"
+                        : owing === 0
+                          ? `${d.entries.length} paid`
+                          : `${owing} of ${d.entries.length} still owe`}
                     </span>
                   </div>
                   <div className="text-right shrink-0">
@@ -85,7 +90,13 @@ export function WeeklySchedule() {
                           <span className="text-xs text-foreground truncate">
                             {e.clientName} <span className="text-muted-foreground">({e.clientCode})</span>
                           </span>
-                          <span className="text-xs font-medium text-foreground shrink-0">{fmt(e.amount)}</span>
+                          {e.amount > 0 ? (
+                            <span className="text-xs font-medium text-foreground shrink-0">
+                              {fmt(e.amount)}{e.amount < e.scheduled - 0.5 && <span className="text-muted-foreground font-normal"> of {fmt(e.scheduled)}</span>}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-success shrink-0">Paid {fmt(e.scheduled)}</span>
+                          )}
                         </button>
                       ))
                     )}
