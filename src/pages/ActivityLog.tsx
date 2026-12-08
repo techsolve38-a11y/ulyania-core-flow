@@ -14,6 +14,7 @@ const TYPES: Record<string, { label: string; tables: string[] }> = {
   all: { label: "Everything", tables: [] },
   payments: { label: "Payments & payouts", tables: ["transactions", "fee_payments"] },
   loans: { label: "Loans", tables: ["loans", "loan_restructures"] },
+  signins: { label: "Sign-ins & sign-outs", tables: [] },
   applications: { label: "Applications", tables: ["loan_applications"] },
   clients: { label: "Clients", tables: ["clients"] },
   expenses: { label: "Expenses", tables: ["expenses"] },
@@ -31,9 +32,18 @@ interface LogRow {
   summary: string;
   changes: Record<string, unknown> | null;
   source: "live" | "reconstructed";
+  email?: string | null;
 }
 
 interface SignIn { at: string; user_id: string | null; email: string | null; action: string; ip: string | null }
+
+const SIGN_IN_LABELS: Record<string, string> = {
+  login: "Signed in",
+  logout: "Signed out",
+  idle_logout: "Signed out automatically (inactive)",
+  user_recovery_requested: "Asked for a password reset",
+  user_updated_password: "Changed password",
+};
 
 const fmt = (d: string) => new Date(d).toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Nairobi" });
 
@@ -96,7 +106,7 @@ export default function ActivityLog() {
 
   const { data: actions, isLoading: loadingActions, error: actionsError } = useQuery({
     queryKey: ["audit-log", type, since, who],
-    enabled: isAdmin && tab === "actions",
+    enabled: isAdmin && tab === "actions" && type !== "signins",
     queryFn: async () => {
       let q = supabase.from("audit_log").select("*").order("at", { ascending: false }).limit(1000);
       if (since) q = q.gte("at", since);
@@ -110,7 +120,7 @@ export default function ActivityLog() {
 
   const { data: signIns, isLoading: loadingSignIns, error: signInsError } = useQuery({
     queryKey: ["sign-ins", since],
-    enabled: isAdmin && tab === "signins",
+    enabled: isAdmin && (tab === "signins" || (tab === "actions" && (type === "all" || type === "signins"))),
     queryFn: async () => {
       const { data, error } = await supabase.rpc("admin_sign_in_history", {
         _since: since ?? "2000-01-01T00:00:00Z",
@@ -124,7 +134,21 @@ export default function ActivityLog() {
     (id && people[id]) || fallback || (id ? "Former staff member" : "System");
 
   const s = search.trim().toLowerCase();
-  const shownActions = (actions ?? []).filter((r) => !s || r.summary.toLowerCase().includes(s) || name(r.user_id).toLowerCase().includes(s));
+  // Sign-ins are listed with everything else too, so they're not only on their own tab.
+  const withSignIns = type === "all" || type === "signins";
+  const signInRows: LogRow[] = withSignIns
+    ? (signIns ?? []).map((r, i) => ({
+        id: -(i + 1), at: r.at, user_id: r.user_id, action: r.action, table_name: "sign_in", record_id: null,
+        summary: SIGN_IN_LABELS[r.action] ?? r.action, changes: null, source: "live", email: r.email,
+      }))
+    : [];
+  const shownActions = [
+    ...(type === "signins" ? [] : (actions ?? []).filter((r) => r.action !== "idle_logout")),
+    ...signInRows,
+  ]
+    .filter((r) => who === "all" || r.user_id === who)
+    .filter((r) => !s || r.summary.toLowerCase().includes(s) || name(r.user_id, r.email).toLowerCase().includes(s))
+    .sort((a, b) => b.at.localeCompare(a.at));
   const shownSignIns = (signIns ?? []).filter((r) =>
     (who === "all" || r.user_id === who) && (!s || name(r.user_id, r.email).toLowerCase().includes(s) || (r.email ?? "").toLowerCase().includes(s)));
 
@@ -139,7 +163,7 @@ export default function ActivityLog() {
     if (tab === "actions") {
       download(`activity-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([
         ["When", "Who", "What", "Area", "Recorded"],
-        ...shownActions.map((r) => [fmt(r.at), name(r.user_id), r.summary, r.table_name, r.source === "live" ? "live" : "from earlier records"]),
+        ...shownActions.map((r) => [fmt(r.at), name(r.user_id, r.email), r.summary, r.table_name, r.source === "live" ? "live" : "from earlier records"]),
       ]));
     } else {
       download(`sign-ins-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([
@@ -149,8 +173,10 @@ export default function ActivityLog() {
     }
   };
 
-  const busy = tab === "actions" ? loadingActions : loadingSignIns;
-  const loadError = (tab === "actions" ? actionsError : signInsError) as Error | null;
+  const busy = tab === "actions"
+    ? (type !== "signins" && loadingActions) || (withSignIns && loadingSignIns)
+    : loadingSignIns;
+  const loadError = (tab === "actions" ? actionsError ?? (withSignIns ? signInsError : null) : signInsError) as Error | null;
   const count = tab === "actions" ? shownActions.length : shownSignIns.length;
 
   return (
@@ -214,8 +240,9 @@ export default function ActivityLog() {
               {shownActions.map((r) => (
                 <div key={r.id} className="px-4 py-3 flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-4">
                   <div className="sm:w-44 shrink-0 text-xs text-muted-foreground">{fmt(r.at)}</div>
-                  <div className="sm:w-48 shrink-0 text-sm font-medium">{name(r.user_id)}</div>
-                  <div className="flex-1 min-w-0 text-sm break-words">
+                  <div className="sm:w-48 shrink-0 text-sm font-medium">{name(r.user_id, r.email)}</div>
+                  <div className={`flex-1 min-w-0 text-sm break-words ${r.table_name === "sign_in" ? "text-muted-foreground" : ""}`}>
+                    {r.table_name === "sign_in" && <LogIn className="inline w-3.5 h-3.5 mr-1.5 -mt-0.5" />}
                     {r.summary}
                     {r.source === "reconstructed" && <Badge variant="outline" className="ml-2 text-[10px]">from earlier records</Badge>}
                     <ChangeDetails row={r} />
@@ -230,7 +257,7 @@ export default function ActivityLog() {
                   <div className="sm:w-44 shrink-0 text-xs text-muted-foreground">{fmt(r.at)}</div>
                   <div className="sm:w-48 shrink-0 font-medium">{name(r.user_id, r.email)}</div>
                   <div className={`flex-1 ${r.action === "idle_logout" ? "text-muted-foreground" : ""}`}>
-                    {({ login: "Signed in", logout: "Signed out", idle_logout: "Signed out automatically (inactive)", user_recovery_requested: "Asked for a password reset", user_updated_password: "Changed password" } as Record<string, string>)[r.action] ?? r.action}
+                    {SIGN_IN_LABELS[r.action] ?? r.action}
                   </div>
                   <div className="text-xs text-muted-foreground font-mono">{r.ip}</div>
                 </div>
