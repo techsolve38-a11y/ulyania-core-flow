@@ -24,6 +24,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useApproveApplication } from "@/components/loans/useApproveApplication";
+import { FeeBadge, FeeStatusCard, type FeesDue } from "@/components/loans/FeeStatus";
 
 export default function ApplicationsList() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -46,6 +47,23 @@ export default function ApplicationsList() {
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
+    },
+  });
+
+  // Fee status for applications still waiting (one check per client).
+  const canSeeFees = currentUser?.role === "admin" || currentUser?.role === "back_office";
+  const waitingClients = [...new Set((applications ?? [])
+    .filter((a) => ["applied", "pending", "approved"].includes(a.status) && a.client_id)
+    .map((a) => a.client_id as string))];
+  const { data: feesByClient } = useQuery({
+    queryKey: ["fees-due-by-client", waitingClients.sort().join(",")],
+    enabled: canSeeFees && waitingClients.length > 0,
+    queryFn: async () => {
+      const entries = await Promise.all(waitingClients.map(async (id) => {
+        const { data } = await supabase.rpc("client_fees_due_before_payout", { _client_id: id });
+        return [id, data as unknown as FeesDue] as const;
+      }));
+      return Object.fromEntries(entries) as Record<string, FeesDue>;
     },
   });
 
@@ -131,11 +149,14 @@ export default function ApplicationsList() {
               <CardContent className="p-4">
                 <div className="flex items-center justify-between">
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-foreground">
                         {(app.clients as any)?.name || app.client_code}
                       </span>
                       {getStatusBadge(app.status)}
+                      {["applied", "pending", "approved"].includes(app.status) && app.client_id && (
+                        <FeeBadge fees={feesByClient?.[app.client_id]} />
+                      )}
                       {(app.documents as any)?.source === "google_form" && (
                         <Badge variant="outline" className="text-[10px]">Google Form</Badge>
                       )}
@@ -232,6 +253,9 @@ export default function ApplicationsList() {
                   <div className="mt-1">{getStatusBadge(selectedApp.status)}</div>
                 </div>
               </div>
+              {canSeeFees && ["applied", "pending", "approved"].includes(selectedApp.status) && (
+                <FeeStatusCard clientId={selectedApp.client_id} title="Fees before payout" />
+              )}
               <GoogleFormDetails documents={selectedApp.documents} />
             </div>
           )}

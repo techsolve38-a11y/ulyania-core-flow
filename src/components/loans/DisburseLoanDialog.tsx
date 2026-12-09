@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { CheckCircle2 } from "lucide-react";
 import { parseOutgoing } from "../../../supabase/functions/_shared/sms_rules";
+import { FeeBreakdown, useFeesDue } from "@/components/loans/FeeStatus";
 import { useQuery } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -82,18 +83,7 @@ export function DisburseLoanDialog({ application, open, onOpenChange, onDisburse
 
   // Fees the client should pay before this payout: registration (first loan) + processing,
   // less any fee set aside from an earlier overpayment.
-  const { data: feesDue } = useQuery({
-    queryKey: ["fees-due-before-payout", application.client_id],
-    enabled: open && !!application.client_id,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("client_fees_due_before_payout", { _client_id: application.client_id! });
-      if (error) throw error;
-      return data as unknown as {
-        is_new: boolean; registration: number; processing: number; prepaid: number; to_pay: number;
-        paid_items: { amount: number; at: string; ref: string | null; reason: string | null }[];
-      };
-    },
-  });
+  const { data: feesDue } = useFeesDue(application.client_id, open);
   const { data: client } = useQuery({
     queryKey: ["client-contact", application.client_id],
     enabled: open && !!application.client_id,
@@ -210,24 +200,7 @@ export function DisburseLoanDialog({ application, open, onOpenChange, onDisburse
           )}
 
           {feesDue && (
-            <div className="rounded-md border p-3 space-y-2 text-sm">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-medium">Fees for this loan</p>
-                {toPay > 0
-                  ? <span className="text-xs font-medium text-warning">{kes(toPay)} still to pay</span>
-                  : <span className="text-xs font-medium text-success flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Paid in full</span>}
-              </div>
-              <div className="text-xs space-y-0.5">
-                {feesDue.is_new && <p className="flex justify-between"><span className="text-muted-foreground">Registration (new client)</span><span>{kes(feesDue.registration)}</span></p>}
-                <p className="flex justify-between"><span className="text-muted-foreground">Processing</span><span>{kes(feesDue.processing)}</span></p>
-                {(feesDue.paid_items ?? []).map((it, i) => (
-                  <p key={i} className="flex justify-between text-success">
-                    <span>Paid {new Date(it.at).toLocaleDateString("en-KE", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" })}{it.ref ? ` · ${it.ref}` : ""}</span>
-                    <span>−{kes(Number(it.amount))}</span>
-                  </p>
-                ))}
-                <p className="flex justify-between border-t pt-1 font-medium"><span>Still to pay</span><span>{kes(toPay)}</span></p>
-              </div>
+            <FeeBreakdown fees={feesDue}>
               {toPay > 0 && (
                 <RadioGroup value={feesMode ?? ""} onValueChange={(v) => setFeesMode(v as FeesMode)} className="pt-1 gap-2">
                   <label className="flex items-start gap-2">
@@ -244,7 +217,7 @@ export function DisburseLoanDialog({ application, open, onOpenChange, onDisburse
                   </label>
                 </RadioGroup>
               )}
-            </div>
+            </FeeBreakdown>
           )}
 
           <div className="space-y-1.5">

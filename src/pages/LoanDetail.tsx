@@ -26,6 +26,7 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { Progress } from "@/components/ui/progress";
 import { PostTransactionDialog } from "@/components/suspense/PostTransactionDialog";
 import { DisburseLoanDialog } from "@/components/loans/DisburseLoanDialog";
+import { FeeStatusCard } from "@/components/loans/FeeStatus";
 import { AddManualRepaymentDialog } from "@/components/loans/AddManualRepaymentDialog";
 import { Badge } from "@/components/ui/badge";
 import { Plus, History } from "lucide-react";
@@ -784,6 +785,10 @@ export default function LoanDetail() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
+              {/* Fees status before payout, for whoever approves and disburses */}
+              {loan.source === "application" && ["applied", "pending", "approved"].includes(loan.status) && canModify && (
+                <div className="pb-2"><FeeStatusCard clientId={loan.client_id} title="Fees before payout" /></div>
+              )}
               {/* Application lifecycle actions */}
               {loan.source === "application" && loan.status === "applied" && (
                 canModify ? (
