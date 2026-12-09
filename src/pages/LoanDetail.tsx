@@ -802,13 +802,13 @@ export default function LoanDetail() {
                 )
               )}
               {loan.source === "application" && loan.status === "approved" && (
-                canModify ? (
+                currentUser?.role === "admin" ? (
                   <Button className="w-full" onClick={() => setDisburseOpen(true)} disabled={acting}>
                     <Banknote className="w-4 h-4 mr-2" />
                     Disburse Loan
                   </Button>
                 ) : (
-                  <p className="text-xs text-muted-foreground">Approved — awaiting back-office disbursement.</p>
+                  <p className="text-xs text-muted-foreground">Approved — waiting for an admin to disburse.</p>
                 )
               )}
               {loan.source === "application" && loan.status === "rejected" && (

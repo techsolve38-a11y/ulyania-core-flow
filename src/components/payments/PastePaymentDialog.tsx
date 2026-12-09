@@ -416,20 +416,19 @@ export function PastePaymentDialog({ trigger, onPosted }: Props) {
       const due = new Date(when);
       if ((app.loan_type ?? "").toLowerCase().includes("salary")) due.setMonth(due.getMonth() + 1, 2);
       else due.setDate(due.getDate() + (app.duration_weeks || 4) * 7);
-      const { data: loanId, error } = await supabase.rpc("disburse_approved_loan", {
+      // Fees: if the amount sent is the loan less fees, they were deducted; otherwise any fees
+      // still owed are collected from the next payment. Admin only (checked again by the database).
+      const { error } = await supabase.rpc("disburse_approved_loan", {
         _application_id: app.id,
         _disbursed_at: when,
         _due_date: due.toISOString(),
-        _fees_paid_before_payout: true,
+        _fees_mode: app.fees_deducted ? "deducted" : "collect_later",
+        _payout: {
+          amount: po.amount, mpesa_code: po.mpesa_code, bank_ref: po.bank_ref,
+          phone: po.phone, payee_name: po.payee_name, message: r.text.slice(0, 2000),
+        },
       });
       if (error) return { ok: false, message: error.message };
-      // Keep the M-Pesa code on the disbursement so the same message is never recorded twice.
-      if (po.mpesa_code && loanId) {
-        await supabase.from("transactions")
-          .update({ provider_transaction_id: po.mpesa_code, payment_provider: "mpesa_payout",
-                    provider_payload: JSON.parse(JSON.stringify({ original_message: r.text, payout: po, tz: "eat" })) })
-          .eq("loan_id", loanId as unknown as string).gt("debit", 0).is("reversal_of", null);
-      }
       return { ok: true, message: `Loan disbursed to ${po.client?.name}${app.fees_deducted ? ` (KES ${app.fees_deducted.toLocaleString()} fees deducted)` : ""}` };
     }
     if (po.status === "expense") {

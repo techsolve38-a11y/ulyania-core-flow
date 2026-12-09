@@ -1039,8 +1039,9 @@ export type Database = {
           _application_id: string
           _disbursed_at: string
           _due_date: string
-          _fees_paid_before_payout?: boolean
+          _fees_mode?: string
           _override_reason?: string
+          _payout?: Json
         }
         Returns: string
       }
