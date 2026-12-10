@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { loanInstallments } from "@/lib/schedule";
 
 export interface DueEntry {
   loanId: string;
@@ -93,35 +94,8 @@ export function useDueSchedule() {
           outstanding,
         };
 
-        const isSalary = String(loanType).toLowerCase().includes("salary");
-        const weeks = Number(app?.duration_weeks ?? 0);
-
-        if (isSalary || !l.disbursed_at || weeks <= 0) {
-          if (l.due_date) {
-            const scheduled = Math.max(Number(l.total_due || 0), outstanding);
-            entries.push({ ...base, amount: closed ? 0 : outstanding, scheduled, date: new Date(l.due_date) });
-          }
-          return;
-        }
-
-        // Only schedule weeks the client has NOT yet fully repaid: payments are
-        // applied to the earliest installments first, so skip covered weeks and
-        // show the remaining part of a partly-paid week.
-        const penalty = Number(l.outstanding_penalty || 0);
-        const baseDue = Math.max(0, Number(l.total_due || 0) - penalty);
-        const installment = baseDue / weeks;
-        const baseOutstanding =
-          Number(l.outstanding_principal || 0) + Number(l.outstanding_interest || 0);
-        let paidPool = closed ? baseDue : Math.max(0, baseDue - baseOutstanding);
-        const start = new Date(l.disbursed_at);
-        for (let i = 1; i <= weeks; i++) {
-          const applied = Math.min(paidPool, installment);
-          paidPool -= applied;
-          const remaining = installment - applied;
-          const d = new Date(start);
-          d.setDate(d.getDate() + i * 7);
-          // Fully repaid weeks are kept (amount 0) so the week shows them as paid.
-          entries.push({ ...base, amount: remaining > 0.009 ? remaining : 0, scheduled: installment, date: d });
+        for (const it of loanInstallments(l, app)) {
+          entries.push({ ...base, amount: it.remaining, scheduled: it.scheduled, date: it.date });
         }
       });
 

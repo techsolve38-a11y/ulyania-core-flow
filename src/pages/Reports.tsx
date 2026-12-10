@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { BarChart3, Download, FileText, TrendingUp, Users, AlertTriangle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -186,6 +187,16 @@ export default function Reports() {
         <h1 className="page-title">Reports & Audit</h1>
         <p className="page-subtitle">Generate and download portfolio reports</p>
       </div>
+
+      <Card className="border-primary/30">
+        <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="font-medium">Officer Performance</p>
+            <p className="text-sm text-muted-foreground">Each field officer's collections, disbursements, arrears and which clients have paid</p>
+          </div>
+          <Button asChild size="sm"><Link to="/reports/officers">Open report</Link></Button>
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {reports.map((report) => (

@@ -1,6 +1,7 @@
 import { NavLink, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
+  UserCheck,
   Users,
   FileText,
   CreditCard,
@@ -38,6 +39,7 @@ const navigation: NavItem[] = [
   { name: "Transaction Review", href: "/suspense", icon: Inbox },
   { name: "Reconciliation", href: "/reconciliation", icon: HandCoins, staffOnly: true },
   { name: "Reports", href: "/reports", icon: BarChart3 },
+  { name: "Officer Performance", href: "/reports/officers", icon: UserCheck, staffOnly: true },
   { name: "Import Data", href: "/import", icon: Upload },
   { name: "Activity Log", href: "/activity", icon: History, adminOnly: true },
   { name: "Settings", href: "/settings", icon: Settings, staffOnly: true },

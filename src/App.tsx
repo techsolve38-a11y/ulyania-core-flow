@@ -16,6 +16,7 @@ import ApplicationsList from "@/pages/ApplicationsList";
 import Expenses from "@/pages/Expenses";
 import Ledger from "@/pages/Ledger";
 import Reports from "@/pages/Reports";
+import OfficerPerformance from "@/pages/OfficerPerformance";
 import Settings from "@/pages/Settings";
 import ImportData from "@/pages/ImportData";
 import ActivityLog from "@/pages/ActivityLog";
@@ -60,6 +61,7 @@ const App = () => (
             <Route path="/my-collections" element={<MyCollections />} />
             <Route path="/request-payment" element={<RequestPayment />} />
             <Route path="/reports" element={<Reports />} />
+            <Route path="/reports/officers" element={<OfficerPerformance />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/import" element={<ImportData />} />
             <Route path="/activity" element={<ActivityLog />} />
