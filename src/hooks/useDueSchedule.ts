@@ -14,6 +14,8 @@ export interface DueEntry {
   scheduled: number;
   outstanding: number;
   date: Date;
+  /** Unpaid from earlier installments as of Monday, included in `scheduled` */
+  carried?: number;
 }
 
 export interface DayBucket {
@@ -49,7 +51,7 @@ export function useDueSchedule() {
     queryFn: async () => {
       const weekStart = startOfWeek();
 
-      const [loansRes, clientsRes, appsRes] = await Promise.all([
+      const [loansRes, clientsRes, appsRes, paysRes] = await Promise.all([
         supabase
           .from("loans")
           .select(
@@ -59,9 +61,19 @@ export function useDueSchedule() {
           .or(`status.in.(active,overdue),and(status.eq.closed,due_date.gte.${weekStart.toISOString()})`),
         supabase.from("clients").select("id, name, client_code"),
         supabase.from("loan_applications").select("id, disbursed_loan_id, duration_weeks, loan_type"),
+        // Repayments made this week, to work out what was carried over as of Monday.
+        supabase
+          .from("transactions")
+          .select("loan_id, credit, fee_amount, allocation")
+          .gt("credit", 0)
+          .eq("match_status", "posted")
+          .is("reversal_of", null)
+          .is("reversed_at", null)
+          .not("loan_id", "is", null)
+          .gte("transaction_date", weekStart.toISOString()),
       ]);
 
-      for (const result of [loansRes, clientsRes, appsRes]) {
+      for (const result of [loansRes, clientsRes, appsRes, paysRes]) {
         if (result.error) throw result.error;
       }
       const clientMap = new Map((clientsRes.data ?? []).map((c: any) => [c.id, c]));
@@ -72,7 +84,23 @@ export function useDueSchedule() {
         appById.set(a.id, a);
       });
 
+      const paidThisWeek = new Map<string, number>();
+      (paysRes.data ?? []).forEach((t: any) => {
+        const a = t.allocation;
+        const amt =
+          a && typeof a === "object"
+            ? Number(a.principal || 0) + Number(a.interest || 0)
+            : Math.max(0, Number(t.credit || 0) - Number(t.fee_amount || 0));
+        paidThisWeek.set(t.loan_id, (paidThisWeek.get(t.loan_id) ?? 0) + amt);
+      });
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekEnd.getDate() + 7);
+      const inWeek = (d: Date) => dayKey(d) >= weekStart.getTime() && dayKey(d) < weekEnd.getTime();
+
       const entries: DueEntry[] = [];
+      /** Earlier installments folded into this week's entry, keyed by that entry's date.
+       * Until that day arrives they still show under "missed earlier". */
+      const folded: { foldDate: Date; entry: DueEntry }[] = [];
 
       (loansRes.data ?? []).forEach((l: any) => {
         const outstanding =
@@ -94,9 +122,44 @@ export function useDueSchedule() {
           outstanding,
         };
 
-        for (const it of loanInstallments(l, app)) {
-          entries.push({ ...base, amount: it.remaining, scheduled: it.scheduled, date: it.date });
+        const now = loanInstallments(l, app);
+        const k = now.findIndex((it) => inWeek(it.date));
+        if (k <= 0) {
+          for (const it of now) {
+            entries.push({ ...base, amount: it.remaining, scheduled: it.scheduled, date: it.date });
+          }
+          return;
         }
+
+        // Earlier installments still unpaid are added to this week's installment.
+        // The carried amount is fixed as it stood on Monday, so paying it during
+        // the week shows as paid rather than shrinking the schedule.
+        const monday = loanInstallments(l, app, { paidSince: paidThisWeek.get(l.id) ?? 0 });
+        const sum = (list: typeof now) => list.slice(0, k).reduce((s, it) => s + it.remaining, 0);
+        const carriedMon = sum(monday);
+        const carriedNow = Math.min(sum(now), carriedMon);
+        now.forEach((it, i) => {
+          if (i < k) {
+            if (it.remaining > 0) {
+              folded.push({
+                foldDate: now[k].date,
+                entry: { ...base, amount: it.remaining, scheduled: it.scheduled, date: it.date },
+              });
+            }
+            return;
+          }
+          if (i === k) {
+            entries.push({
+              ...base,
+              amount: it.remaining + carriedNow,
+              scheduled: it.scheduled + carriedMon,
+              carried: carriedMon > 0.009 ? carriedMon : undefined,
+              date: it.date,
+            });
+          } else {
+            entries.push({ ...base, amount: it.remaining, scheduled: it.scheduled, date: it.date });
+          }
+        });
       });
 
       const week: DayBucket[] = Array.from({ length: 7 }, (_, i) => {
@@ -118,6 +181,7 @@ export function useDueSchedule() {
 
       const overdue = unpaid
         .filter((e) => dayKey(e.date) < today)
+        .concat(folded.filter((f) => dayKey(f.foldDate) > today).map((f) => f.entry))
         .sort((a, b) => a.date.getTime() - b.date.getTime());
 
       return { week, weekStart, dueToday, overdue };

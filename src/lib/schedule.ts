@@ -27,7 +27,13 @@ export function loanOutstandingTotal(l: ScheduleLoan) {
   return Number(l.outstanding_principal || 0) + Number(l.outstanding_interest || 0) + Number(l.outstanding_penalty || 0);
 }
 
-export function loanInstallments(l: ScheduleLoan, app?: ScheduleApp | null): Installment[] {
+/** `paidSince`: principal + interest paid back after some moment. Passing it gives the
+ * schedule as it stood at that moment (used to fix the week's carry-over on Monday). */
+export function loanInstallments(
+  l: ScheduleLoan,
+  app?: ScheduleApp | null,
+  opts?: { paidSince?: number },
+): Installment[] {
   const closed = l.status === "closed";
   const outstanding = loanOutstandingTotal(l);
   const loanType = String(app?.loan_type ?? "");
@@ -44,7 +50,10 @@ export function loanInstallments(l: ScheduleLoan, app?: ScheduleApp | null): Ins
   const baseDue = Math.max(0, Number(l.total_due || 0) - penalty);
   const installment = baseDue / weeks;
   const baseOutstanding = Number(l.outstanding_principal || 0) + Number(l.outstanding_interest || 0);
-  let paidPool = closed ? baseDue : Math.max(0, baseDue - baseOutstanding);
+  let paidPool = Math.max(
+    0,
+    (closed ? baseDue : Math.max(0, baseDue - baseOutstanding)) - Number(opts?.paidSince || 0),
+  );
   const start = new Date(l.disbursed_at);
   const out: Installment[] = [];
   for (let i = 1; i <= weeks; i++) {

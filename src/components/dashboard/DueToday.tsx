@@ -38,6 +38,9 @@ export function DueToday() {
                 <p className="text-xs text-muted-foreground truncate">
                   {r.clientCode} • {r.loanType}
                 </p>
+                {r.carried ? (
+                  <p className="text-[11px] text-warning truncate">incl. {fmt(r.carried)} from earlier weeks</p>
+                ) : null}
               </div>
               <div className="text-right shrink-0">
                 <p className="text-sm font-semibold text-foreground">{fmt(r.amount)}</p>

@@ -87,8 +87,15 @@ export function WeeklySchedule() {
                           onClick={() => navigate(`/loans/${e.loanId}`)}
                           className="w-full flex items-center justify-between gap-2 text-left hover:bg-muted/50 rounded px-1 py-1"
                         >
-                          <span className="text-xs text-foreground truncate">
-                            {e.clientName} <span className="text-muted-foreground">({e.clientCode})</span>
+                          <span className="text-xs text-foreground min-w-0">
+                            <span className="block truncate">
+                              {e.clientName} <span className="text-muted-foreground">({e.clientCode})</span>
+                            </span>
+                            {e.carried ? (
+                              <span className="block text-[11px] text-warning">
+                                incl. {fmt(e.carried)} from earlier weeks
+                              </span>
+                            ) : null}
                           </span>
                           {e.amount > 0 ? (
                             <span className="text-xs font-medium text-foreground shrink-0">
