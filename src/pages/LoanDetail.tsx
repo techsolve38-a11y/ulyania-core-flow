@@ -27,6 +27,7 @@ import { Progress } from "@/components/ui/progress";
 import { PostTransactionDialog } from "@/components/suspense/PostTransactionDialog";
 import { DisburseLoanDialog } from "@/components/loans/DisburseLoanDialog";
 import { FeeStatusCard } from "@/components/loans/FeeStatus";
+import { PenaltyAdjustments } from "@/components/loans/PenaltyAdjustments";
 import { AddManualRepaymentDialog } from "@/components/loans/AddManualRepaymentDialog";
 import { Badge } from "@/components/ui/badge";
 import { Plus, History } from "lucide-react";
@@ -536,6 +537,15 @@ export default function LoanDetail() {
               )}
             </CardContent>
           </Card>
+
+          {loan.source === "loan" && (
+            <PenaltyAdjustments
+              loanId={loan.id}
+              canModify={canModify}
+              isOpen={["active", "overdue"].includes(loan.status)}
+              penalty={loan.outstanding_penalty}
+            />
+          )}
 
           {restructureData && (
             <RestructurePanel

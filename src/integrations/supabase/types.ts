@@ -749,6 +749,67 @@ export type Database = {
         }
         Relationships: []
       }
+      penalty_adjustments: {
+        Row: {
+          adjust_date: string
+          amount: number
+          created_at: string
+          created_by: string | null
+          credited: number
+          half_off: number
+          id: string
+          kind: string
+          loan_id: string
+          note: string | null
+          transaction_id: string | null
+          undone_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          adjust_date: string
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          credited?: number
+          half_off?: number
+          id?: string
+          kind: string
+          loan_id: string
+          note?: string | null
+          transaction_id?: string | null
+          undone_at?: string | null
+        }
+        Update: {
+          adjust_date?: string
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          credited?: number
+          half_off?: number
+          id?: string
+          kind?: string
+          loan_id?: string
+          note?: string | null
+          transaction_id?: string | null
+          undone_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "penalty_adjustments_loan_id_fkey"
+            columns: ["loan_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "penalty_adjustments_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
@@ -1067,6 +1128,18 @@ export type Database = {
         Args: { _client_id: string; _user_id: string }
         Returns: boolean
       }
+      link_penalty_adjustments: {
+        Args: { _loan_id: string; _tx_id: string }
+        Returns: undefined
+      }
+      loan_base_paid_through: {
+        Args: { _day: string; _extra?: number; _loan_id: string }
+        Returns: number
+      }
+      loan_cash_paid_through: {
+        Args: { _day: string; _loan_id: string }
+        Returns: number
+      }
       loan_installment_schedule: {
         Args: { _loan_id: string }
         Returns: {
@@ -1079,6 +1152,11 @@ export type Database = {
       }
       loan_paid_since_restructure: {
         Args: { _loan_id: string }
+        Returns: number
+      }
+      loan_penalty_charged: { Args: { _loan_id: string }; Returns: number }
+      loan_penalty_if_cleared: {
+        Args: { _cleared_on: string; _loan_id: string }
         Returns: number
       }
       log_idle_sign_out: { Args: { _minutes: number }; Returns: undefined }
@@ -1102,7 +1180,28 @@ export type Database = {
         }
         Returns: number
       }
+      penalty_relief_for_payment: {
+        Args: {
+          _amount: number
+          _loan_id: string
+          _paid_at: string
+          _tx_id?: string
+        }
+        Returns: Json
+      }
+      penalty_relief_start: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      penalty_settings: {
+        Args: Record<PropertyKey, never>
+        Returns: Record<string, unknown>
+      }
       post_existing_payment: {
+        Args: { _client_id: string; _loan_id: string; _transaction_id: string }
+        Returns: Json
+      }
+      post_existing_payment_core: {
         Args: { _client_id: string; _loan_id: string; _transaction_id: string }
         Returns: Json
       }
@@ -1117,6 +1216,7 @@ export type Database = {
         }
         Returns: string
       }
+      recheck_loan_penalties: { Args: { _loan_id: string }; Returns: number }
       record_fee_payment: {
         Args: {
           _amount: number
@@ -1139,15 +1239,43 @@ export type Database = {
         }
         Returns: string
       }
+      record_manual_payment_core: {
+        Args: {
+          _amount: number
+          _description: string
+          _loan_id: string
+          _provider_payload?: Json
+          _provider_transaction_id?: string
+          _transaction_date: string
+        }
+        Returns: string
+      }
+      reduce_loan_penalty: {
+        Args: { _amount: number; _close?: boolean; _loan_id: string }
+        Returns: number
+      }
       reject_loan_restructure: {
         Args: { _reason: string; _restructure_id: string }
         Returns: undefined
+      }
+      remove_penalties_after_clearance: {
+        Args: {
+          _extra?: number
+          _extra_day?: string
+          _loan_id: string
+          _tx_id?: string
+        }
+        Returns: number
       }
       reverse_loan: {
         Args: { _loan_id: string; _reason: string }
         Returns: string
       }
       reverse_payment: {
+        Args: { _reason: string; _transaction_id: string }
+        Returns: Json
+      }
+      reverse_payment_core: {
         Args: { _reason: string; _transaction_id: string }
         Returns: Json
       }
@@ -1161,6 +1289,7 @@ export type Database = {
       }
       show_limit: { Args: Record<PropertyKey, never>; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
+      undo_penalty_adjustments: { Args: { _tx_id: string }; Returns: number }
     }
     Enums: {
       app_role: "admin" | "back_office" | "field_officer" | "user"
