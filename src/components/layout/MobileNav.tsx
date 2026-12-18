@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   UserCheck,
+  ClipboardList,
   Users,
   CreditCard,
   FileText,
@@ -42,6 +43,7 @@ const moreNav: NavItem[] = [
   { name: "Ledger", href: "/ledger", icon: BookOpen },
   { name: "Transaction Review", href: "/suspense", icon: Inbox },
   { name: "Reconciliation", href: "/reconciliation", icon: Inbox, staffOnly: true },
+  { name: "Daily Report", href: "/reports/daily", icon: ClipboardList },
   { name: "Reports", href: "/reports", icon: BarChart3 },
   { name: "Officer Performance", href: "/reports/officers", icon: UserCheck, staffOnly: true },
   { name: "Import Data", href: "/import", icon: Upload },

@@ -42,8 +42,10 @@ export function loanInstallments(
 
   if (isSalary || !l.disbursed_at || weeks <= 0) {
     if (!l.due_date) return [];
-    const scheduled = Math.max(Number(l.total_due || 0), outstanding);
-    return [{ date: new Date(l.due_date), scheduled, remaining: closed ? 0 : outstanding }];
+    const paidSince = Number(opts?.paidSince || 0);
+    const remaining = Math.max(0, (closed ? 0 : outstanding) + paidSince);
+    const scheduled = Math.max(Number(l.total_due || 0), remaining);
+    return [{ date: new Date(l.due_date), scheduled, remaining }];
   }
 
   const penalty = Number(l.outstanding_penalty || 0);

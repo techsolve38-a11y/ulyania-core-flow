@@ -191,6 +191,16 @@ export default function Reports() {
       <Card className="border-primary/30">
         <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
+            <p className="font-medium">Daily Report</p>
+            <p className="text-sm text-muted-foreground">Morning, mid-day and evening officer reports (dues, arrears, prepayment, production) to send on WhatsApp</p>
+          </div>
+          <Button asChild size="sm"><Link to="/reports/daily">Open report</Link></Button>
+        </CardContent>
+      </Card>
+
+      <Card className="border-primary/30">
+        <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
             <p className="font-medium">Officer Performance</p>
             <p className="text-sm text-muted-foreground">Each field officer's collections, disbursements, arrears and which clients have paid</p>
           </div>
